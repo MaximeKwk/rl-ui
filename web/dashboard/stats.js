@@ -1,5 +1,5 @@
 // Page Statistiques du tableau de bord : vue d'ensemble d'une période, sessions comparées, image à partager.
-// Les calculs sont faits par l'app (core/insights.js) ; ici on ne fait qu'afficher.
+// Les calculs sont faits par l'app (crates/rlui-core/src/insights.rs) ; ici on ne fait qu'afficher.
 (function () {
   const R = window.RLUI;
   const { $, $$, esc, t, tn, api, toast, pad, fmtHour, fmtDur } = R;

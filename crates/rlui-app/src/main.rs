@@ -2,18 +2,19 @@
 //! runtime tokio ; l'interface native (egui) le lit et le pilote en direct.
 //!
 //! Variables (développement et tests) : RLUI_DATA (dossier des données), RLUI_DOCS (dossier Documents),
-//! RLUI_LOG (Launch.log), RLUI_WEB (pages web), RLUI_PAGE (page ouverte au démarrage), RLUI_SIZE (`1280x800`),
-//! RLUI_SHOTS (dossier : capture chaque page puis quitte, sans zone de notification, raccourcis ni overlay en jeu),
-//! RLUI_GAME_EXE (fenêtre suivie par l'overlay en jeu à la place de RocketLeague.exe).
+//! RLUI_LOG (Launch.log), RLUI_WEB (pages web, sinon celles embarquées), RLUI_PAGE (page ouverte au démarrage),
+//! RLUI_SIZE (`1280x800`), RLUI_SHOTS (dossier : capture chaque page puis quitte, sans zone de notification,
+//! raccourcis ni overlay en jeu), RLUI_GAME_EXE (fenêtre suivie par l'overlay en jeu à la place de RocketLeague.exe).
 //!
-//! Avec RLUI_DATA, l'instance unique est séparée de celle de la vraie application et rien n'est écrit dans le
-//! registre (démarrage avec Windows, liens `rlui://`).
+//! Avec RLUI_DATA, l'instance unique est séparée de celle de la vraie application, le dossier local (pages extraites,
+//! mises à jour) est `RLUI_DATA\local` et rien n'est écrit dans le registre (démarrage avec Windows, liens `rlui://`).
 
 // Fenêtre console masquée dans la version publiée
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod shell;
 mod ui;
+mod web;
 
 use eframe::egui;
 use rlui_app::desktop::single_instance::{self, Acquired};
@@ -37,21 +38,29 @@ fn home() -> PathBuf {
     env_path("USERPROFILE").or_else(|| env_path("HOME")).unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Dossier `web` : variable, à côté de l'exécutable, ou dans un dossier parent (dépôt en développement).
-fn web_dir() -> PathBuf {
+/// Dossier local de l'application (pages web extraites, mises à jour téléchargées) ; dans les données de test sous
+/// RLUI_DATA, pour ne jamais toucher à celui de la vraie application.
+fn local_dir() -> PathBuf {
+    match env_path("RLUI_DATA") {
+        Some(data) => data.join("local"),
+        None => env_path("LOCALAPPDATA").unwrap_or_else(home).join("RL-UI-v3"),
+    }
+}
+
+/// Pages web : RLUI_WEB, celles du dépôt en développement, sinon celles embarquées dans l'exécutable (extraites
+/// dans le dossier local au premier lancement).
+fn web_dir(local: &Path) -> PathBuf {
     if let Some(p) = env_path("RLUI_WEB") {
         return p;
     }
-    let looks_right = |p: &Path| p.join("overlay").join("counter.html").is_file();
-    if let Ok(exe) = std::env::current_exe() {
-        for dir in exe.ancestors().skip(1) {
-            let w = dir.join("web");
-            if looks_right(&w) {
-                return w;
-            }
-        }
+    let repo = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web"));
+    if cfg!(debug_assertions) && repo.join("overlay").join("counter.html").is_file() {
+        return repo;
     }
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web"))
+    web::extract(local).unwrap_or_else(|e| {
+        eprintln!("Pages web : {e}");
+        repo
+    })
 }
 
 /// Taille de la fenêtre au démarrage (`RLUI_SIZE=1280x800`).
@@ -129,6 +138,7 @@ fn main() -> eframe::Result {
     let documents_dir = env_path("RLUI_DOCS").unwrap_or_else(|| home().join("Documents"));
     let exe = std::env::current_exe().unwrap_or_default();
     let dev = cfg!(debug_assertions);
+    let local = local_dir();
 
     // le moteur prévient l'interface (au plus toutes les 120 ms) : elle relit l'état et se redessine
     let dirty = Arc::new(AtomicBool::new(true));
@@ -153,7 +163,7 @@ fn main() -> eframe::Result {
             vault: Vault::system(&data_dir),
             data_dir,
             documents_dir: documents_dir.clone(),
-            web_dir: web_dir(),
+            web_dir: web_dir(&local),
             log_path: env_path("RLUI_LOG"),
             version: rlui_core::VERSION.to_owned(),
             hooks,
@@ -164,7 +174,7 @@ fn main() -> eframe::Result {
     }
 
     // mises à jour depuis les releases (rien en développement ni pour le Store)
-    let updates_dir = env_path("LOCALAPPDATA").unwrap_or_else(home).join("RL-UI-v3").join("updates");
+    let updates_dir = local.join("updates");
     let on_status = {
         let engine = engine.clone();
         move |st: &Value| engine.with(|c| c.set_update_status(st.clone()))

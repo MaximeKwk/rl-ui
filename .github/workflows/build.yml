@@ -1,10 +1,12 @@
 name: Build
 
-# Tests + Windows installer. Runs only for a new version (tag vX.Y.Z) or manually
-# (Actions tab > Build > Run workflow), so GitHub Actions minutes aren't spent on every push.
-# Releasing: bump "version" in package.json, add the section to CHANGELOG.md, then
-#   git tag v1.2.0 && git push --tags
-# -> the .exe files and latest.yml (used by the in-app auto-update) are attached to the GitHub release.
+# Tests + RL-UI-x.y.z.exe, a single file (native app, OBS overlays embedded). Runs only for a new version
+# (tag vX.Y.Z) or manually (Actions tab > Build > Run workflow), so GitHub Actions minutes aren't spent on every push.
+# Releasing: bump "version" in Cargo.toml ([workspace.package]), add the section to CHANGELOG.md, then
+#   git tag v3.0.0 && git push --tags
+# -> the .exe is attached to a DRAFT GitHub release, published by hand once checked.
+# No latest.yml yet: the v2 auto-update (and the v3 installed mode) read it, so its content is decided with the
+# v2 -> v3 upgrade path (installer) before it is published.
 on:
   push:
     tags: ['v*']
@@ -19,41 +21,55 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
+      # Only ws is needed here (simulator, e2e): no Electron binary (it renders icons and page screenshots locally)
       - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Unit tests
-        run: npm test
+        run: cargo test --workspace
 
-      - name: End-to-end test (simulator)
+      - name: Release build
+        run: cargo build --release -p rlui-app -p rlui-headless
+
+      - name: End-to-end test (simulator -> headless tracker)
         run: npm run e2e
 
-      - name: Installer + portable version
-        run: npx electron-builder --win nsis portable --publish never
-
-      - name: Release notes (from CHANGELOG.md)
+      - name: Package + release notes (from CHANGELOG.md)
         shell: bash
-        run: node tools/release-notes.js > release-notes.md
+        run: |
+          version=$(node tools/release-notes.js --version)
+          mkdir -p dist
+          cp target/release/RL-UI.exe "dist/RL-UI-$version.exe"
+          node tools/release-notes.js > release-notes.md
+          ls -l dist
 
       - uses: actions/upload-artifact@v7
         with:
           name: RL-UI-windows
-          path: |
-            dist/*.exe
-            dist/latest.yml
+          path: dist/*.exe
 
-      - name: Release
+      - name: Release (draft)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           name: RL-UI ${{ github.ref_name }}
           body_path: release-notes.md
-          files: |
-            dist/RL-UI-Setup-*.exe
-            dist/RL-UI-Setup-*.exe.blockmap
-            dist/RL-UI-Portable-*.exe
-            dist/latest.yml
+          draft: true
+          files: dist/RL-UI-*.exe

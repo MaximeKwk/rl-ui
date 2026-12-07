@@ -26,6 +26,9 @@ pub const EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 pub const FIRST_CHECK: Duration = Duration::from_secs(15);
 /// Arguments de l'installeur NSIS d'electron-builder pour `quitAndInstall(isSilent = true, isForceRunAfter = true)`.
 pub const INSTALL_ARGS: [&str; 3] = ["--updated", "/S", "--force-run"];
+/// Désinstalleur posé à côté de l'exécutable par l'installeur NSIS (nom de la v2, gardé par un futur installeur v3) :
+/// sa présence fait de RL-UI une version installée, mise à jour par l'installeur.
+pub const UNINSTALLER: &str = "Uninstall RL-UI.exe";
 /// Taille maximale acceptée pour l'installeur.
 const MAX_INSTALLER: usize = 400 * 1024 * 1024;
 
@@ -48,17 +51,18 @@ impl Mode {
         }
     }
 
-    /// Mode d'après l'exécutable : `dev` (version de développement), Store (`\WindowsApps\`), portable
-    /// (`PORTABLE_EXECUTABLE_DIR` posé par le lanceur portable d'electron-builder), sinon installée.
+    /// Mode d'après l'exécutable : `dev` (version de développement), Store (`\WindowsApps\`), installée si un
+    /// installeur l'a posé (son désinstalleur [`UNINSTALLER`] à côté), sinon portable : RL-UI est un exécutable
+    /// unique, qu'on ne remplace jamais tout seul (on signale seulement la nouvelle version).
     pub fn detect(exe: &Path, dev: bool) -> Mode {
         if dev {
             Mode::Dev
         } else if exe.to_string_lossy().to_ascii_lowercase().contains("\\windowsapps\\") {
             Mode::Store
-        } else if std::env::var_os("PORTABLE_EXECUTABLE_DIR").is_some() {
-            Mode::Portable
-        } else {
+        } else if exe.with_file_name(UNINSTALLER).is_file() {
             Mode::Installed
+        } else {
+            Mode::Portable
         }
     }
 }
@@ -482,6 +486,13 @@ releaseDate: '2026-12-01T10:00:00.000Z'
         assert!(!verify_sha512(b"x", "YWJj"));
         assert_eq!(Mode::detect(Path::new("C:\\Program Files\\WindowsApps\\Zoxam.RL-UI\\RL-UI.exe"), false), Mode::Store);
         assert_eq!(Mode::detect(Path::new("C:\\x\\RL-UI.exe"), true), Mode::Dev);
+        // exécutable seul : portable ; désinstalleur à côté : installée
+        let dir = std::env::temp_dir().join(format!("rlui-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(Mode::detect(&dir.join("RL-UI.exe"), false), Mode::Portable);
+        std::fs::write(dir.join(UNINSTALLER), b"MZ").unwrap();
+        assert_eq!(Mode::detect(&dir.join("RL-UI.exe"), false), Mode::Installed);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

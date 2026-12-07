@@ -45,12 +45,18 @@ const fail = (msg) => {
 const ok = (cond, msg) => (cond ? console.log(`✔ ${msg}`) : fail(msg));
 
 const env = { ...process.env, RLUI_DATA: dataDir, RLUI_DOCS: docs };
-// RLUI_HEADLESS=<chemin de rlui-headless.exe> : même test contre le tracker Rust (v3)
-// RLUI_E2E_SKIP=diagnostic,... : vérifications sautées (module pas encore branché)
+// Tracker sans interface (crates/rlui-headless) : RLUI_HEADLESS=<chemin de l'exe>, sinon le build release puis debug
+// du dépôt (cargo build -p rlui-headless).
+// RLUI_E2E_SKIP=diagnostic,... : vérifications sautées
 const skip = new Set((process.env.RLUI_E2E_SKIP || '').split(',').filter(Boolean));
-const app = process.env.RLUI_HEADLESS
-  ? spawn(process.env.RLUI_HEADLESS, [], { env, stdio: ['ignore', 'pipe', 'pipe'] })
-  : spawn(process.execPath, [path.join(root, 'tools', 'headless.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+const exe = process.platform === 'win32' ? 'rlui-headless.exe' : 'rlui-headless';
+const headless = process.env.RLUI_HEADLESS || ['release', 'debug'].map((p) => path.join(root, 'target', p, exe)).find((p) => fs.existsSync(p));
+if (!headless) {
+  console.error('✖ rlui-headless introuvable : lancer « cargo build -p rlui-headless » (ou définir RLUI_HEADLESS)');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  process.exit(1);
+}
+const app = spawn(headless, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 let appOut = '';
 app.stdout.on('data', (d) => (appOut += d));
 app.stderr.on('data', (d) => (appOut += d));

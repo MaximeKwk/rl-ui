@@ -24,10 +24,15 @@ global-hotkey = "0.11"
 png = "0.18"
 sha2.workspace = true
 base64.workspace = true
+# Pages web embarquées dans l'exécutable : build.rs les compresse, src/web.rs les extrait
+flate2.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_System_Pipes", "Win32_System_IO", "Win32_Security", "Win32_System_RemoteDesktop"] }
 
-# Polices de l'interface : les WOFF2 de web/assets/fonts décodés en TTF au build (build.rs).
+# Polices de l'interface (WOFF2 décodés en TTF), pages web empaquetées, icône et version de l'exe (build.rs).
 [build-dependencies]
 wuff = { version = "0.2", default-features = false, features = ["brotli"] }
+flate2.workspace = true
+sha2.workspace = true
+embed-resource = "3"
