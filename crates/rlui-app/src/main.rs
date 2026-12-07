@@ -1,80 +1,109 @@
+//! RL-UI : l'application de bureau. Le moteur (suivi des parties, serveur des overlays OBS) tourne dans le
+//! runtime tokio ; l'interface native (egui) le lit et le pilote en direct.
+//!
+//! Variables (développement et tests) : RLUI_DATA (dossier des données), RLUI_DOCS (dossier Documents),
+//! RLUI_LOG (Launch.log), RLUI_WEB (pages web), RLUI_PAGE (page ouverte au démarrage), RLUI_SIZE (`1280x800`),
+//! RLUI_SHOTS (dossier : capture chaque page puis quitte).
+
 // Fenêtre console masquée dans la version publiée
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use rlui_app::ingame;
+mod ui;
 
 use eframe::egui;
+use rlui_core::engine::{Engine, EngineConfig, Hooks};
+use rlui_core::vault::Vault;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
-static CTX: OnceLock<egui::Context> = OnceLock::new();
-const OVERLAY_ID: &str = "rlui-ingame";
-
-struct App {
-    watch: ingame::watch::Watch,
+fn env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let g = self.watch.get();
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading(format!("RL-UI {} — prototype de l'overlay en jeu", rlui_core::VERSION));
-            ui.label(format!("{g:?}"));
-        });
-        if g.found && !g.minimized {
-            let watch = self.watch.clone();
-            let id = egui::ViewportId::from_hash_of(OVERLAY_ID);
-            let builder = egui::ViewportBuilder::default()
-                .with_title(ingame::OVERLAY_TITLE)
-                .with_decorations(false)
-                .with_transparent(true)
-                .with_always_on_top()
-                .with_mouse_passthrough(true)
-                .with_taskbar(false)
-                .with_active(false)
-                .with_has_shadow(false)
-                .with_resizable(false)
-                .with_inner_size([400.0, 300.0]);
-            ui.ctx().show_viewport_deferred(id, builder, move |ui, _class| {
-                let g = watch.get();
-                ingame::place_overlay(g.rect, g.found && !g.minimized);
-                egui::CentralPanel::no_frame().show(ui, |ui| {
-                    let s = g.scale.max(0.5);
-                    let plate = egui::Rect::from_min_size(egui::pos2(24.0 / s, 24.0 / s), egui::vec2(320.0, 74.0));
-                    let p = ui.painter();
-                    p.rect_filled(plate, 10.0, egui::Color32::from_rgba_unmultiplied(12, 18, 22, 235));
-                    p.text(plate.left_center() + egui::vec2(18.0, 0.0), egui::Align2::LEFT_CENTER, "3 W   1 L   75 %   +32 MMR", egui::FontId::proportional(26.0), egui::Color32::from_rgb(46, 242, 160));
-                    // cadre de contrôle : doit suivre exactement la zone de jeu
-                    p.rect_stroke(ui.max_rect().shrink(2.0), 0.0, egui::Stroke::new(3.0, egui::Color32::from_rgb(255, 176, 32)), egui::StrokeKind::Inside);
-                });
-            });
+fn home() -> PathBuf {
+    env_path("USERPROFILE").or_else(|| env_path("HOME")).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Dossier `web` : variable, à côté de l'exécutable, ou dans un dossier parent (dépôt en développement).
+fn web_dir() -> PathBuf {
+    if let Some(p) = env_path("RLUI_WEB") {
+        return p;
+    }
+    let looks_right = |p: &Path| p.join("overlay").join("counter.html").is_file();
+    if let Ok(exe) = std::env::current_exe() {
+        for dir in exe.ancestors().skip(1) {
+            let w = dir.join("web");
+            if looks_right(&w) {
+                return w;
+            }
         }
     }
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web"))
+}
 
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0, 0.0, 0.0, 0.0]
-    }
+/// Taille de la fenêtre au démarrage (`RLUI_SIZE=1280x800`).
+fn window_size() -> [f32; 2] {
+    std::env::var("RLUI_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some([w.trim().parse().ok()?, h.trim().parse().ok()?])
+        })
+        .unwrap_or([1240.0, 800.0])
 }
 
 fn main() -> eframe::Result {
-    let exe = std::env::var("RLUI_GAME_EXE").unwrap_or_else(|_| "RocketLeague.exe".into());
-    let watch = ingame::watch::start(&exe, || {
-        if let Some(ctx) = CTX.get() {
-            ctx.request_repaint();
-            ctx.request_repaint_of(egui::ViewportId::from_hash_of(OVERLAY_ID));
-        }
-    })
-    .expect("suivi de la fenêtre du jeu");
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().thread_name("rlui").build().expect("runtime tokio");
+    let data_dir = env_path("RLUI_DATA").unwrap_or_else(|| env_path("APPDATA").unwrap_or_else(home).join("RL-UI"));
+    let documents_dir = env_path("RLUI_DOCS").unwrap_or_else(|| home().join("Documents"));
+
+    // le moteur prévient l'interface (au plus toutes les 120 ms) : elle relit l'état et se redessine
+    let ctx_cell: Arc<OnceLock<egui::Context>> = Arc::default();
+    let dirty = Arc::new(AtomicBool::new(true));
+    let hooks = Hooks {
+        on_changed: Some({
+            let (cell, dirty) = (ctx_cell.clone(), dirty.clone());
+            Arc::new(move || {
+                dirty.store(true, Ordering::Release);
+                if let Some(ctx) = cell.get() {
+                    ctx.request_repaint();
+                }
+            })
+        }),
+        open_path: Some(Arc::new(|p: &Path| ui::open_target(&p.to_string_lossy()))),
+        open_external: Some(Arc::new(ui::open_target)),
+        ..Hooks::default()
+    };
+    let engine = {
+        let _guard = rt.enter();
+        Engine::new(EngineConfig {
+            vault: Vault::system(&data_dir),
+            data_dir,
+            documents_dir,
+            web_dir: web_dir(),
+            log_path: env_path("RLUI_LOG"),
+            version: rlui_core::VERSION.to_owned(),
+            hooks,
+        })
+    };
+    if let Err(e) = rt.block_on(engine.start()) {
+        eprintln!("Serveur des overlays : {e}");
+    }
+
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("RL-UI").with_inner_size([900.0, 300.0]),
+        viewport: egui::ViewportBuilder::default().with_title("RL-UI").with_inner_size(window_size()).with_min_inner_size([900.0, 580.0]),
         ..Default::default()
     };
-    eframe::run_native(
+    let (ui_engine, handle) = (engine.clone(), rt.handle().clone());
+    let res = eframe::run_native(
         "RL-UI",
         options,
         Box::new(move |cc| {
-            let _ = CTX.set(cc.egui_ctx.clone());
-            let _ = Arc::new(());
-            Ok(Box::new(App { watch }))
+            let _ = ctx_cell.set(cc.egui_ctx.clone());
+            Ok(Box::new(ui::App::new(cc, ui_engine, handle, dirty, ui::Extras::default())))
         }),
-    )
+    );
+    rt.block_on(engine.stop());
+    res
 }

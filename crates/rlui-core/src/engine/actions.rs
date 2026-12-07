@@ -104,6 +104,13 @@ impl Core {
                 self.changed();
                 json!({ "ok": true, "paused": paused })
             }
+            // v3 : overlay en jeu affiché / masqué (raccourci, Stream Deck)
+            "toggle-ingame" => {
+                let on = !self.store.settings().truthy_at("ingame.enabled");
+                self.store.patch_settings(&json!({ "ingame": { "enabled": on } }));
+                self.changed();
+                json!({ "ok": true, "enabled": on })
+            }
             "test" => {
                 let req = param(params, "type").as_str().unwrap_or("");
                 let ty = if ALERT_TYPES.contains(&req) { req } else { "win" };

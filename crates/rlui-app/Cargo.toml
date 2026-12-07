@@ -21,3 +21,7 @@ eframe = { version = "0.38", default-features = false, features = ["glow", "defa
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+
+# Polices de l'interface : les WOFF2 de web/assets/fonts décodés en TTF au build (build.rs).
+[build-dependencies]
+wuff = { version = "0.2", default-features = false, features = ["brotli"] }
