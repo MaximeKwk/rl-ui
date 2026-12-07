@@ -14,6 +14,7 @@ tokio-tungstenite.workspace = true
 futures-util.workspace = true
 unicode-normalization.workspace = true
 regex-lite.workspace = true
+socket2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

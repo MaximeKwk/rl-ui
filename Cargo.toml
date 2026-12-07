@@ -23,6 +23,7 @@ tokio-tungstenite = "0.30"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 unicode-normalization = "0.1"
 regex-lite = "0.1"
+socket2 = "0.6"
 windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
@@ -38,6 +39,7 @@ windows = { version = "0.101", features = [
   "Win32_System_Registry",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_Storage_FileSystem",
+  "Win32_System_Time",
 ] }
 
 # Exécutable léger et rapide : optimisation complète, un seul module de code, symboles retirés.
