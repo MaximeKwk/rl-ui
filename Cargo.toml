@@ -15,6 +15,10 @@ rlui-core = { path = "crates/rlui-core" }
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "io-util", "signal"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
+aes-gcm = "0.10"
+getrandom = "0.4"
 windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
@@ -27,6 +31,9 @@ windows = { version = "0.101", features = [
   "Win32_UI_Shell",
   "Win32_Graphics_Gdi",
   "Win32_Graphics_Dwm",
+  "Win32_System_Registry",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_Storage_FileSystem",
 ] }
 
 # Exécutable léger et rapide : optimisation complète, un seul module de code, symboles retirés.
