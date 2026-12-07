@@ -21,6 +21,7 @@ pub mod settings;
 pub mod stats;
 pub mod stats_api;
 pub mod store;
+pub mod stream_bridge;
 pub mod text_export;
 pub mod theme_format;
 pub mod theme_starters;
