@@ -230,15 +230,32 @@ impl Shell {
         }
     }
 
-    /// Fenêtre cachée : l'overlay en jeu n'est recalculé que pendant une passe complète, demandée seulement
-    /// si quelque chose a changé et que l'overlay est activé.
+    /// Fenêtre cachée ou réduite : eframe ne fait alors que des passes `logic` (sans `ui`), or l'overlay en jeu n'est
+    /// recalculé que pendant une passe complète : on la demande si quelque chose a changé et que l'overlay est activé.
     fn wake_hidden(&mut self, ctx: &egui::Context) {
-        if self.visible || !self.sig.wake.swap(false, Ordering::AcqRel) {
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        if (self.visible && !minimized) || !self.sig.wake.swap(false, Ordering::AcqRel) {
             return;
         }
         let has_watch = self.desk.as_ref().is_some_and(|d| d.watch.is_some());
         if has_watch && self.app.dashboard()["settings"]["ingame"]["enabled"] == Value::Bool(true) {
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        }
+    }
+
+    /// Fermer = cacher dans la zone de notification (réglage), sinon quitter. Traité dans `logic`, qui tourne aussi
+    /// fenêtre réduite (où eframe ne fait pas de passe `ui` : la demande de fermeture y passerait sinon sans réponse).
+    fn close_request(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.quitting {
+            return;
+        }
+        let to_tray = self.app.dashboard()["settings"]["app"]["minimizeToTray"] == Value::Bool(true);
+        if to_tray && self.desk.as_ref().is_some_and(|d| d.tray.is_some()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            self.visible = false;
+        } else {
+            self.quit(ctx);
         }
     }
 }
@@ -263,6 +280,7 @@ impl eframe::App for Shell {
         self.app.sync();
         self.events(ctx);
         self.sync_settings();
+        self.close_request(ctx);
         self.wake_hidden(ctx);
     }
 
@@ -280,17 +298,6 @@ impl eframe::App for Shell {
         }
         eframe::App::ui(&mut self.app, ui, frame);
         self.ingame(&ctx);
-        // fermer = réduire dans la zone de notification (réglage), sinon quitter
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
-            let to_tray = self.app.dashboard()["settings"]["app"]["minimizeToTray"] == Value::Bool(true);
-            if to_tray && self.desk.as_ref().is_some_and(|d| d.tray.is_some()) {
-                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-                self.visible = false;
-            } else {
-                self.quit(&ctx);
-            }
-        }
     }
 
     /// Fond transparent : eframe s'en sert pour toutes les fenêtres, dont l'overlay en jeu (la fenêtre principale
