@@ -47,7 +47,7 @@ the same overlays and your same data, for a fraction of the weight.
 
 | | Version 2 | Version 3 |
 | --- | --- | --- |
-| Download | 104 MB installer | **13.6 MB**, a single `.exe` |
+| Download | 104 MB installer | **5 MB** installer, or a single 13.6 MB `.exe` |
 | On disk | 324 MB | **15 MB** |
 | Memory | 320 to 400 MB, 3 or 4 processes | **about 90 MB**, 1 process |
 
@@ -56,9 +56,10 @@ the same overlays and your same data, for a fraction of the weight.
   stream. Clicks go through it and the game keeps the focus. The game must be in *Borderless* mode (*Settings → Video →
   Display mode*): in exclusive fullscreen, RL-UI tells you instead of touching the game. Settings in the **In game**
   page, show or hide it with `Ctrl+Alt+Shift+O`.
-- **Nothing to install**: one file, to keep wherever you like.
+- **Installed or portable**: a 5 MB installer that keeps RL-UI up to date, or a single file to keep wherever you like.
 - **Your data stays**: the matches, settings, themes and connections of version 2 are picked up as they are
-  (`%APPDATA%\RL-UI`). Quit version 2 before starting version 3 (both use the same local port), then you can uninstall it.
+  (`%APPDATA%\RL-UI`). Version 2 updates itself to version 3 (or run the installer): same folder, same shortcuts, same
+  start with Windows. With the portable file, quit version 2 first (both use the same local port).
 - The OBS overlays and their URLs, the themes, the theme editor and the gallery don't change.
 
 ## New in version 2
@@ -151,9 +152,10 @@ flowchart LR
 
 **Requirements:** Windows 10 or 11 (64-bit), Rocket League on PC (Steam or Epic), OBS Studio 28+ or Streamlabs Desktop.
 
-1. **Download** `RL-UI-x.y.z.exe` from the [Releases](https://github.com/MaximeKwk/rl-ui/releases) and run it:
-   a single file, nothing to install. Keep it in a folder of your choice (on first launch it unpacks its overlay
-   pages to `%LOCALAPPDATA%\RL-UI-v3`).
+1. **Download** `RL-UI-Setup-x.y.z.exe` from the [Releases](https://github.com/MaximeKwk/rl-ui/releases) and run it:
+   it installs RL-UI for your Windows account (no administrator rights), keeps it up to date and replaces version 2 if
+   it is there. Or take `RL-UI-x.y.z.exe`, a single file, nothing to install: keep it in a folder of your choice. On
+   first launch, both unpack their overlay pages to `%LOCALAPPDATA%\RL-UI-v3`.
 2. **Launch Rocket League** and play a match. The Stats API is enabled by default in recent versions of the game; otherwise
    *Settings → Enable / repair the API*, then restart the game.
 3. **Add the overlays** in OBS or Streamlabs. Easiest: in the Overlays tab, drag the **Drag into OBS** button onto the OBS window, or click **Add to OBS** once OBS is connected in the Stream tab. By hand: *Sources → + → Browser*, paste the URL (see below).
@@ -264,7 +266,7 @@ OBS source: `http://127.0.0.1:5757/overlay/caster` in **full screen**. To split 
 | **Diagnostic** | Every match seen with the reason it was counted or not, one-click correction, health check of the detection, report to copy |
 | **Chat commands** | `!wl`, `!mmr`, `!last`, `!streak`… answered in your Twitch chat, plus your own commands |
 | **In-game overlay** | Your counter, and the caster view when you spectate, drawn on top of Rocket League on your own screen |
-| **Update notice** | The app tells you when a new version is out, with the link to download it |
+| **Updates** | Installed, the app downloads new versions by itself (checked against their SHA-512 fingerprint) and installs them when you click *Restart to install*; portable, it tells you when one is out, with the link |
 | **Languages** | English by default, French available (interface, overlays, alerts, mode names) |
 | **Identification** | Your Steam / Epic account is recognized on its own: works in solo, duos and trios |
 
@@ -336,6 +338,7 @@ used for the development tools.
 cargo run -p rlui-app                    # run the app (pages served from web/, edit them without rebuilding)
 cargo test --workspace                   # unit tests: tracker, MMR, game log, OBS / Streamlabs, themes, caster…
 cargo build --release -p rlui-app        # target/release/RL-UI.exe, the single file to ship
+npm run installer                        # dist/RL-UI-Setup-x.y.z.exe + dist/latest.yml (needs NSIS 3)
 cargo build -p rlui-headless && npm install && npm run e2e   # end-to-end test with a fake Rocket League
 ```
 
@@ -359,10 +362,12 @@ npx electron tools/promo/render.js rl-ui-2.mp4 --lang=en              # the prom
 | `crates/rlui-app/` | The app: native interface (egui), system tray, global hotkeys, in-game overlay, update notice |
 | `crates/rlui-headless/` | The tracker without UI (end-to-end test) |
 | `web/` | Overlays, theme editor, web dashboard and themes (HTML / CSS / JS, no framework), embedded in the exe; translations in `web/shared/i18n.js` |
-| `tools/` | Simulator, end-to-end test, icons, screenshots |
+| `build/` | Installer script (`installer.nsi`, NSIS), icon, Microsoft Store package |
+| `tools/` | Simulator, end-to-end test, installer, icons, screenshots |
 
 **Releasing a version**: update `version` in `Cargo.toml` (`[workspace.package]`) and the [changelog](CHANGELOG.md), then
-`git tag vX.Y.Z && git push --tags`. The GitHub workflow tests, builds and attaches `RL-UI-x.y.z.exe` to a draft release.
+`git tag vX.Y.Z && git push --tags`. The GitHub workflow tests, builds and attaches `RL-UI-Setup-x.y.z.exe`,
+`RL-UI-x.y.z.exe` and `latest.yml` to a draft release. Publishing it updates every installed copy, version 2 included.
 </details>
 
 ## Disclaimer

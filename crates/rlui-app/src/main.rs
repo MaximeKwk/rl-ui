@@ -121,6 +121,10 @@ fn main() -> eframe::Result {
     let shots = env_path("RLUI_SHOTS").is_some();
     let ctx_cell: Arc<OnceLock<egui::Context>> = Arc::default();
     let sig = Signals::default();
+    // même identifiant que la v2 et que les raccourcis de l'installeur (pas en test : la fenêtre resterait à part)
+    if !test_data && !shots {
+        rlui_app::desktop::set_app_user_model_id();
+    }
 
     // instance unique : une seconde instance passe ses arguments (lien rlui://) à la première et s'arrête
     let primary = if shots {

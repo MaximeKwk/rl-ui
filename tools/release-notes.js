@@ -23,7 +23,7 @@ function notes() {
     section = lines.slice(start + 1, end < 0 ? undefined : end);
   }
   return [
-    `**Download:** \`RL-UI-${version}.exe\`: a single file, nothing to install (put it wherever you like and run it). Windows 10 / 11.`,
+    `**Download** (Windows 10 / 11): \`RL-UI-Setup-${version}.exe\` installs RL-UI and keeps it up to date (it replaces version 2 in place, your data stays); or \`RL-UI-${version}.exe\`, a single file, nothing to install (put it wherever you like and run it; updates are announced, not installed).`,
     '',
     '> The app is not code-signed yet: Windows SmartScreen may show a warning on first launch (*More info → Run anyway*).',
     '',
@@ -32,5 +32,7 @@ function notes() {
   ].join('\n');
 }
 
-// --version : la version seule (nom du fichier publié par la CI)
-process.stdout.write(process.argv.includes('--version') ? `${version}\n` : `${notes().trim()}\n`);
+// --version : la version seule (nom des fichiers publiés par la CI)
+if (require.main === module) process.stdout.write(process.argv.includes('--version') ? `${version}\n` : `${notes().trim()}\n`);
+
+module.exports = { version };

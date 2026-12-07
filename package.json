@@ -1,7 +1,7 @@
 {
   "name": "rl-ui",
   "productName": "RL-UI",
-  "description": "Development tools for RL-UI (the app itself is Rust: see Cargo.toml): fake Rocket League, end-to-end test, icons, page screenshots.",
+  "description": "Development tools for RL-UI (the app itself is Rust: see Cargo.toml): fake Rocket League, end-to-end test, installer, icons, page screenshots.",
   "author": "Zoxam",
   "license": "SEE LICENSE IN LICENSE",
   "homepage": "https://github.com/MaximeKwk/rl-ui",
@@ -17,6 +17,7 @@
     "sim": "node tools/simulator.js",
     "e2e": "node tools/e2e.js",
     "sniff": "node tools/sniff.js",
+    "installer": "node tools/installer.js",
     "icon": "electron tools/make-icon.js",
     "shot": "electron tools/shot.js"
   },

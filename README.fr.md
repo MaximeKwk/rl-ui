@@ -47,7 +47,7 @@ les mêmes overlays et tes mêmes données, pour une fraction du poids.
 
 | | Version 2 | Version 3 |
 | --- | --- | --- |
-| Téléchargement | installeur de 104 Mo | **13,6 Mo**, un seul `.exe` |
+| Téléchargement | installeur de 104 Mo | installeur de **5 Mo**, ou un seul `.exe` de 13,6 Mo |
 | Sur le disque | 324 Mo | **15 Mo** |
 | Mémoire | 320 à 400 Mo, 3 ou 4 processus | **environ 90 Mo**, 1 processus |
 
@@ -56,10 +56,11 @@ les mêmes overlays et tes mêmes données, pour une fraction du poids.
   seulement sur le stream. Les clics passent au travers et le jeu garde le focus. Le jeu doit être en mode *Sans bordure*
   (*Réglages → Vidéo → Mode d'affichage*) : en plein écran exclusif, RL-UI te prévient au lieu de toucher au jeu. Réglages
   dans la page **En jeu**, affichage ou masquage avec `Ctrl+Alt+Shift+O`.
-- **Rien à installer** : un seul fichier, à ranger où tu veux.
+- **Installée ou portable** : un installeur de 5 Mo qui tient RL-UI à jour, ou un seul fichier à ranger où tu veux.
 - **Tes données restent** : les parties, réglages, thèmes et connexions de la version 2 sont repris tels quels
-  (`%APPDATA%\RL-UI`). Quitte la version 2 avant de lancer la version 3 (elles utilisent le même port local), puis tu
-  peux la désinstaller.
+  (`%APPDATA%\RL-UI`). La version 2 se met à jour toute seule vers la version 3 (ou lance l'installeur) : même dossier,
+  mêmes raccourcis, même démarrage avec Windows. Avec le fichier portable, quitte d'abord la version 2 (elles utilisent
+  le même port local).
 - Les overlays OBS et leurs URL, les thèmes, l'éditeur de thèmes et la galerie ne changent pas.
 
 ## Nouveautés de la version 2
@@ -152,9 +153,10 @@ flowchart LR
 
 **Prérequis :** Windows 10 ou 11 (64 bits), Rocket League sur PC (Steam ou Epic), OBS Studio 28+ ou Streamlabs Desktop.
 
-1. **Télécharge** `RL-UI-x.y.z.exe` depuis les [Releases](https://github.com/MaximeKwk/rl-ui/releases) et lance-le :
-   un seul fichier, rien à installer. Range-le dans le dossier de ton choix (au premier lancement, il décompresse ses
-   pages d'overlay dans `%LOCALAPPDATA%\RL-UI-v3`).
+1. **Télécharge** `RL-UI-Setup-x.y.z.exe` depuis les [Releases](https://github.com/MaximeKwk/rl-ui/releases) et
+   lance-le : il installe RL-UI pour ton compte Windows (sans droits administrateur), le tient à jour et remplace la
+   version 2 si elle est là. Ou prends `RL-UI-x.y.z.exe`, un seul fichier, rien à installer : range-le dans le dossier
+   de ton choix. Au premier lancement, les deux décompressent leurs pages d'overlay dans `%LOCALAPPDATA%\RL-UI-v3`.
 2. **Lance Rocket League** et joue une partie. La Stats API est activée d'office dans les versions récentes du jeu ; sinon
    *Réglages → Activer / réparer l'API* puis redémarre le jeu.
 3. **Ajoute les overlays** dans OBS ou Streamlabs. Le plus simple : dans l'onglet Overlays, glisse le bouton **Glisser dans OBS** sur la fenêtre d'OBS, ou clique **Ajouter à OBS** une fois OBS connecté dans l'onglet Stream. À la main : *Sources → + → Navigateur*, colle l'URL (voir ci-dessous).
@@ -265,7 +267,7 @@ Source OBS : `http://127.0.0.1:5757/overlay/caster` en **plein écran**. Pour s�
 | **Diagnostic** | Chaque partie vue avec la raison pour laquelle elle est comptée ou non, correction en un clic, bilan de santé de la détection, rapport à copier |
 | **Commandes du chat** | `!wl`, `!mmr`, `!last`, `!streak`… avec réponse dans ton chat Twitch, et tes propres commandes |
 | **Overlay en jeu** | Ton compteur, et la vue caster quand tu es spectateur, affichés par-dessus Rocket League sur ton propre écran |
-| **Nouvelles versions** | L'app te prévient quand une nouvelle version sort, avec le lien pour la télécharger |
+| **Nouvelles versions** | Installée, l'app télécharge seule les nouvelles versions (vérifiées par leur empreinte SHA-512) et les installe quand tu cliques sur *Redémarrer pour installer* ; portable, elle te prévient quand une version sort, avec le lien |
 | **Langues** | Anglais par défaut, français en option (interface, overlays, alertes, noms des modes) |
 | **Identification** | Ton compte Steam / Epic est reconnu seul : fonctionne en solo, duo et trio |
 
@@ -337,6 +339,7 @@ Node.js ne sert qu'aux outils de développement.
 cargo run -p rlui-app                    # lance l'application (pages servies depuis web/, modifiables sans recompiler)
 cargo test --workspace                   # tests unitaires : tracker, MMR, journal du jeu, OBS / Streamlabs, thèmes, caster…
 cargo build --release -p rlui-app        # target/release/RL-UI.exe, le fichier unique à distribuer
+npm run installer                        # dist/RL-UI-Setup-x.y.z.exe + dist/latest.yml (NSIS 3 requis)
 cargo build -p rlui-headless && npm install && npm run e2e   # test de bout en bout avec un faux Rocket League
 ```
 
@@ -360,10 +363,12 @@ npx electron tools/promo/render.js rl-ui-2.mp4 --lang=fr              # la vidé
 | `crates/rlui-app/` | L'application : interface native (egui), zone de notification, raccourcis globaux, overlay en jeu, nouvelles versions |
 | `crates/rlui-headless/` | Le tracker sans interface (test de bout en bout) |
 | `web/` | Overlays, éditeur de thèmes, tableau de bord web et thèmes (HTML / CSS / JS, sans framework), embarqués dans l'exe ; traductions dans `web/shared/i18n.js` |
-| `tools/` | Simulateur, test de bout en bout, icônes, captures |
+| `build/` | Script de l'installeur (`installer.nsi`, NSIS), icône, paquet Microsoft Store |
+| `tools/` | Simulateur, test de bout en bout, installeur, icônes, captures |
 
 **Publier une version** : mettre à jour `version` dans `Cargo.toml` (`[workspace.package]`) et le [journal des versions](CHANGELOG.md), puis
-`git tag vX.Y.Z && git push --tags`. Le workflow GitHub teste, compile et joint `RL-UI-x.y.z.exe` à une release en brouillon.
+`git tag vX.Y.Z && git push --tags`. Le workflow GitHub teste, compile et joint `RL-UI-Setup-x.y.z.exe`,
+`RL-UI-x.y.z.exe` et `latest.yml` à une release en brouillon. La publier met à jour toutes les copies installées, version 2 comprise.
 </details>
 
 ## Avertissement
