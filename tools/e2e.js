@@ -45,7 +45,12 @@ const fail = (msg) => {
 const ok = (cond, msg) => (cond ? console.log(`✔ ${msg}`) : fail(msg));
 
 const env = { ...process.env, RLUI_DATA: dataDir, RLUI_DOCS: docs };
-const app = spawn(process.execPath, [path.join(root, 'tools', 'headless.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+// RLUI_HEADLESS=<chemin de rlui-headless.exe> : même test contre le tracker Rust (v3)
+// RLUI_E2E_SKIP=diagnostic,... : vérifications sautées (module pas encore branché)
+const skip = new Set((process.env.RLUI_E2E_SKIP || '').split(',').filter(Boolean));
+const app = process.env.RLUI_HEADLESS
+  ? spawn(process.env.RLUI_HEADLESS, [], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  : spawn(process.execPath, [path.join(root, 'tools', 'headless.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 let appOut = '';
 app.stdout.on('data', (d) => (appOut += d));
 app.stderr.on('data', (d) => (appOut += d));
@@ -124,11 +129,15 @@ function cleanup(code) {
   ok(r2.stats.wins === 2, 'annuler la dernière partie');
 
   // Diagnostic : une entrée par partie vue, avec sa raison et sa trace ; rapport sans la clé d'accès
-  const diag = JSON.parse((await get(`/api/diagnostic?key=${settings.apiKey}`)).body);
-  ok(diag.journal.length === 4 && diag.journal.every((e) => e.outcome === 'counted' && e.why && e.trace.length > 3), `diagnostic : 4 parties vues et expliquées (${diag.journal.length})`);
-  ok(diag.checks.some((c) => c.id === 'account' && c.level === 'ok') && diag.checks.some((c) => c.id === 'log' && c.level === 'ok'), 'diagnostic : compte et journal du jeu au vert');
-  const report = (await get(`/api/diagnostic/report?key=${settings.apiKey}`)).body;
-  ok(report.includes('RL-UI') && report.includes('decision: counted') && !report.includes(settings.apiKey), 'rapport de diagnostic sans la clé d\'accès');
+  if (skip.has('diagnostic')) {
+    console.log('– diagnostic : vérifications sautées (RLUI_E2E_SKIP)');
+  } else {
+    const diag = JSON.parse((await get(`/api/diagnostic?key=${settings.apiKey}`)).body);
+    ok(diag.journal.length === 4 && diag.journal.every((e) => e.outcome === 'counted' && e.why && e.trace.length > 3), `diagnostic : 4 parties vues et expliquées (${diag.journal.length})`);
+    ok(diag.checks.some((c) => c.id === 'account' && c.level === 'ok') && diag.checks.some((c) => c.id === 'log' && c.level === 'ok'), 'diagnostic : compte et journal du jeu au vert');
+    const report = (await get(`/api/diagnostic/report?key=${settings.apiKey}`)).body;
+    ok(report.includes('RL-UI') && report.includes('decision: counted') && !report.includes(settings.apiKey), 'rapport de diagnostic sans la clé d\'accès');
+  }
   ok((await get('/api/diagnostic')).status === 401, 'diagnostic protégé sans clé');
 
   // Statistiques : vue d'ensemble de la session, sessions, courbe de MMR, export

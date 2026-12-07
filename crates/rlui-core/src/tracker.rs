@@ -888,6 +888,11 @@ impl Tracker {
         [self.core.live_due, self.core.lost_due.as_ref().map(|x| x.0), self.m.as_ref().and_then(|m| m.hint_due)].into_iter().flatten().min()
     }
 
+    /// L'état en direct est à renvoyer (réglages de comptage changés) : `_touch` de la v2.
+    pub fn touch(&mut self, now: i64) {
+        self.core.touch(now);
+    }
+
     /// Une partie est en cours (pas encore terminée).
     pub fn in_match(&self) -> bool {
         self.m.as_ref().is_some_and(|m| !m.ended)

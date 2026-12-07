@@ -199,7 +199,7 @@ pub fn mmr_from_mu(mu: f64) -> f64 {
 
 // ---------------------------------------------------------------- heure d'ouverture du log
 
-mod local_time {
+pub mod local_time {
     use crate::util::{civil_from_days, days_from_civil};
 
     pub const DAY_MS: i64 = 86_400_000;

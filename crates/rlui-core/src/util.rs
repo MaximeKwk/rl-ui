@@ -172,6 +172,83 @@ pub mod field {
     }
 }
 
+/// `Number(v)` de JavaScript pour une valeur JSON (NaN si non convertible).
+pub fn js_number(v: &Value) -> f64 {
+    match v {
+        Value::Null => 0.0,
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        Value::String(s) => js_number_str(s),
+        Value::Array(a) if a.is_empty() => 0.0,
+        Value::Array(a) if a.len() == 1 => js_number_str(&js_string(&a[0])),
+        _ => f64::NAN,
+    }
+}
+
+/// `Number("…")` : blancs ignorés, vide = 0, `Infinity`, hexadécimal `0x…` ; « inf » ou « nan » = NaN.
+fn js_number_str(s: &str) -> f64 {
+    let t = s.trim();
+    if t.is_empty() {
+        return 0.0;
+    }
+    match t {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (p, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
+        if let Some(digits) = t.strip_prefix(p) {
+            return u64::from_str_radix(digits, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    // (Rust accepte aussi « inf », « nan »… que JavaScript refuse)
+    if t.bytes().any(|b| b.is_ascii_alphabetic() && b != b'e' && b != b'E') {
+        return f64::NAN;
+    }
+    t.parse().unwrap_or(f64::NAN)
+}
+
+/// `String(v)` de JavaScript pour une valeur JSON.
+pub fn js_string(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => js_num_str(n.as_f64().unwrap_or(f64::NAN)),
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { js_string(x) }).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// Heure locale (ms) de l'instant `utc_ms`, selon le fuseau du système.
+pub fn local_ms(utc_ms: i64) -> i64 {
+    utc_ms + crate::rl_log_watcher::local_time::LocalZone::current().offset_at(utc_ms)
+}
+
+/// « 14:07 » aujourd'hui, « 08/10 14:07 » sinon, en heure locale et au format de la langue
+/// (`when` du diagnostic de la v2 : fr-FR, ou en-US « 02:07 PM » et « 10/08 »).
+pub fn local_when(at: i64, now: i64) -> String {
+    if at == 0 {
+        return String::new();
+    }
+    let zone = crate::rl_log_watcher::local_time::LocalZone::current();
+    let (l, ln) = (at + zone.offset_at(at), now + zone.offset_at(now));
+    let fr = crate::i18n::lang() == crate::i18n::Lang::Fr;
+    let (h, mi) = (l.rem_euclid(86_400_000) / 3_600_000, l.rem_euclid(3_600_000) / 60_000);
+    let time = if fr {
+        format!("{h:02}:{mi:02}")
+    } else {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        format!("{h12:02}:{mi:02} {}", if h < 12 { "AM" } else { "PM" })
+    };
+    let (day, today) = (l.div_euclid(86_400_000), ln.div_euclid(86_400_000));
+    if day == today {
+        return time;
+    }
+    let (_, m, d) = civil_from_days(day);
+    if fr { format!("{d:02}/{m:02} {time}") } else { format!("{m:02}/{d:02} {time}") }
+}
+
 /// Heure actuelle en millisecondes depuis 1970 (`Date.now()`).
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
