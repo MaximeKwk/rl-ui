@@ -14,7 +14,7 @@ use rlui_app::desktop::links;
 use rlui_app::desktop::single_instance::Primary;
 use rlui_app::desktop::tray::{Tray, TrayEvent, TrayModel};
 use rlui_app::ingame::watch::Watch;
-use rlui_app::ingame::{HiddenReason, IngameInput, IngameStatus, Overlay};
+use rlui_app::ingame::{HiddenReason, IngameInput, IngameStatus, Overlay, spectating};
 use rlui_core::engine::Engine;
 use rlui_core::rl_config::{self, WindowMode};
 use serde_json::{Map, Value};
@@ -220,7 +220,8 @@ impl Shell {
         }
         let settings = &self.app.dashboard()["settings"];
         let ig = &settings["ingame"];
-        let caster = (ig["enabled"] == Value::Bool(true) && ig["caster"] != Value::Bool(false) && game.found).then(|| self.engine.with(|c| c.caster_state()));
+        // état caster : seulement en spectateur (en partie, freeplay compris, l'overlay affiche le compteur)
+        let caster = (ig["enabled"] == Value::Bool(true) && ig["caster"] != Value::Bool(false) && game.found && spectating(self.app.public())).then(|| self.engine.with(|c| c.caster_state()));
         let input = IngameInput { state: self.app.public(), caster: caster.as_ref(), settings, game, mode: self.mode };
         let status = self.overlay.show(ctx, &input);
         *self.sig.ingame.lock().unwrap_or_else(PoisonError::into_inner) = status.code();

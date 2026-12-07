@@ -2410,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "rlui-app"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "base64 0.22.1",
  "eframe",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "rlui-core"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -2460,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "rlui-headless"
-version = "3.0.1"
+version = "3.0.2"
 dependencies = [
  "rlui-core",
  "tokio",

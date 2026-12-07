@@ -119,7 +119,11 @@ impl eframe::App for Demo {
             self.wins += 1;
             self.goals += 1;
         }
-        let state = fake_state(self.wins, self.a.ot);
+        let mut state = fake_state(self.wins, self.a.ot);
+        // HUD caster : seulement en spectateur (mon compte n'est pas parmi les joueurs)
+        if self.a.caster {
+            state["live"]["identityState"] = json!("spectator");
+        }
         let caster = self.a.caster.then(|| fake_caster(self.goals));
         let input = IngameInput { state: &state, caster: caster.as_ref(), settings: &self.settings, game: self.watch.get(), mode: WindowMode::Borderless };
         let status = self.overlay.show(&ctx, &input);

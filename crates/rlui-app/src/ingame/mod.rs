@@ -33,7 +33,7 @@ pub fn viewport_id() -> ViewportId {
 pub struct IngameInput<'a> {
     /// `engine.with(|c| c.public_state())` : le message `state` des overlays web
     pub state: &'a Value,
-    /// `engine.with(|c| c.caster_state())` quand je suis spectateur
+    /// `engine.with(|c| c.caster_state())` quand je suis spectateur ([`spectating`])
     pub caster: Option<&'a Value>,
     /// Réglages complets (`ingame`, `overlay` pour les couleurs et le calibrage du compteur)
     pub settings: &'a Value,
@@ -104,8 +104,15 @@ fn num_or(v: &Value, def: f64) -> f64 {
     v.as_f64().filter(|n| n.is_finite()).unwrap_or(def)
 }
 
-/// Décision pure : affiché ou caché (et pourquoi), et la scène à dessiner. Le HUD caster passe avant le compteur
-/// (en spectateur, la session du joueur n'est pas à l'écran).
+/// Je regarde la partie sans y jouer : mon compte du jeu est connu mais n'est pas parmi les joueurs
+/// (`live.identityState`, message `state`). Seul cas où le HUD caster s'affiche : en partie, freeplay compris,
+/// c'est le compteur (le flux caster, lui, suit toutes les parties, pour l'overlay caster d'OBS).
+pub fn spectating(state: &Value) -> bool {
+    state["live"]["identityState"] == "spectator"
+}
+
+/// Décision pure : affiché ou caché (et pourquoi), et la scène à dessiner. En spectateur, le HUD caster passe avant
+/// le compteur (la session du joueur n'est pas à l'écran).
 pub fn decide(input: &IngameInput) -> (IngameStatus, Option<Scene>) {
     let ig = &input.settings["ingame"];
     let hidden = |r| (IngameStatus::Hidden(r), None);
@@ -126,7 +133,7 @@ pub fn decide(input: &IngameInput) -> (IngameStatus, Option<Scene>) {
         return hidden(HiddenReason::NotFocused);
     }
     let scale = num_or(&ig["scale"], 1.0).clamp(0.5, 2.5) as f32;
-    let caster = if ig["caster"] != Value::Bool(false) { input.caster.and_then(view::caster_view).map(|v| (v, scale)) } else { None };
+    let caster = if ig["caster"] != Value::Bool(false) && spectating(input.state) { input.caster.and_then(view::caster_view).map(|v| (v, scale)) } else { None };
     let counter = if caster.is_none() && ig["counter"] != Value::Bool(false) {
         let layout = CounterLayout::parse(ig["counterLayout"].as_str().unwrap_or("boost"));
         view::counter_view(input.state, input.settings).filter(|v| layout != CounterLayout::Boost || v.in_match).map(|v| {
@@ -460,6 +467,13 @@ mod tests {
             "live": { "inMatch": in_match, "ended": false } })
     }
 
+    /// En partie avec l'identité donnée (`ok` : je joue, `spectator` : je regarde, `pending`, `unknown`).
+    fn state_as(identity: &str) -> Value {
+        let mut st = state(true);
+        st["live"]["identityState"] = json!(identity);
+        st
+    }
+
     fn run(settings: &Value, state: &Value, caster: Option<&Value>, game: watch::GameWindow, mode: WindowMode) -> (IngameStatus, Option<Scene>) {
         decide(&IngameInput { state, caster, settings, game, mode })
     }
@@ -510,15 +524,22 @@ mod tests {
         assert_eq!(scene.unwrap().counter.unwrap().1.scale, 2.5);
         // spectateur : le HUD caster remplace le compteur
         let c = view::tests::caster();
-        let (s, scene) = run(&on, &state(true), Some(&c), game(), b);
+        let (s, scene) = run(&on, &state_as("spectator"), Some(&c), game(), b);
         assert!(s.is_shown());
         let scene = scene.unwrap();
         assert!(scene.counter.is_none() && scene.caster.is_some());
+        // je joue (freeplay compris), ou identité pas encore sûre : le compteur, même si le flux caster suit la partie
+        for id in ["ok", "pending", "unknown"] {
+            let scene = run(&on, &state_as(id), Some(&c), game(), b).1.unwrap();
+            assert!(scene.caster.is_none() && scene.counter.is_some(), "{id}");
+        }
+        assert!(run(&on, &state(true), Some(&c), game(), b).1.unwrap().caster.is_none());
         // HUD caster désactivé : retour au compteur ; tout désactivé : rien
-        let (_, scene) = run(&settings(json!({ "enabled": true, "caster": false })), &state(true), Some(&c), game(), b);
+        let (_, scene) = run(&settings(json!({ "enabled": true, "caster": false })), &state_as("spectator"), Some(&c), game(), b);
         assert!(scene.unwrap().counter.is_some());
         let off = settings(json!({ "enabled": true, "caster": false, "counter": false }));
-        assert_eq!(run(&off, &state(true), Some(&c), game(), b).0, IngameStatus::Hidden(HiddenReason::NothingToShow));
+        assert_eq!(run(&off, &state_as("spectator"), Some(&c), game(), b).0, IngameStatus::Hidden(HiddenReason::NothingToShow));
+        assert!(spectating(&state_as("spectator")) && !spectating(&state_as("ok")) && !spectating(&json!({})));
     }
 
     #[test]
@@ -542,7 +563,8 @@ mod tests {
         o.detect(scene(&st).as_ref());
         assert_eq!(o.shared.lock().unwrap().flash.map(|f| f.0), Some(false));
 
-        // but déduit du score, puis précisé par l'événement caster (même départ)
+        // but déduit du score, puis précisé par l'événement caster (même départ) ; en spectateur
+        st["live"]["identityState"] = json!("spectator");
         let mut c = view::tests::caster();
         let cs = |c: &Value| decide(&IngameInput { state: &st, caster: Some(c), settings: &on, game: game(), mode: WindowMode::Borderless }).1;
         o.detect(cs(&c).as_ref());
