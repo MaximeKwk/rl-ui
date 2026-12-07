@@ -4,6 +4,7 @@
 pub mod caster;
 pub mod caster_assets;
 pub mod compose;
+pub mod diagnostic;
 pub mod fetch;
 pub mod i18n;
 pub mod insights;
