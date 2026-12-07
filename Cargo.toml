@@ -56,7 +56,9 @@ notify = { version = "8", default-features = false }
 
 # Exécutable léger et rapide : optimisation complète, un seul module de code, symboles retirés.
 [profile.release]
-opt-level = 3
+# Optimisé pour la taille : 13,6 Mo au lieu de 18 Mo en `3`, sans différence sensible pour l'app (elle ne travaille
+# qu'à chaque événement du jeu ou de l'interface, quasiment rien au repos).
+opt-level = "s"
 lto = "fat"
 codegen-units = 1
 strip = true

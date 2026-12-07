@@ -16,7 +16,13 @@ Pourquoi : c'est gratuit pour un développeur individuel, Microsoft signe l'appl
    - `Package/Identity/Publisher` (ex. `CN=ABCD1234-…`)
    - `Package/Properties/PublisherDisplayName`
 
-Envoie-les : elles vont dans `package.json` → `build.appx` (`identityName`, `publisher`, `publisherDisplayName`), puis `npm run dist:store` construit `dist/RL-UI-Store-x.y.z.appx`.
+Envoie-les : elles vont dans le manifeste du paquet (`identityName`, `publisher`, `publisherDisplayName`).
+
+> **Version 3 :** le paquet `.appx` était construit par electron-builder (`npm run dist:store`), retiré avec la v2. Pour la v3
+> (un seul `RL-UI.exe`), le paquet MSIX se construit avec l'outil `makeappx` du SDK Windows : un `AppxManifest.xml` (identité
+> ci-dessus, `runFullTrust`, extension de protocole `rlui://` comme `build/appx-extensions.xml`), l'exe et les images de
+> `build/appx/`. RL-UI reconnaît tout seul une installation par le Store (`\WindowsApps\`) : pas de mise à jour par lui-même,
+> pas de bouton de don. À préparer au moment de la soumission.
 
 ## 3. Soumission
 

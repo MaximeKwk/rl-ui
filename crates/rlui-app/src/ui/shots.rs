@@ -1,7 +1,7 @@
 //! Captures d'écran de chaque page (développement) : `RLUI_SHOTS=<dossier>` fait défiler les pages, enregistre
 //! une image BMP par page puis ferme l'application. Jamais utilisé par la version publiée.
-//! `RLUI_SHOTS_DEBUG=1` en plus : egui encadre en rouge les éléments plus larges que la place restante
-//! (débordements de mise en page ; les retours à la ligne voulus sont aussi encadrés).
+//! `RLUI_SHOTS_DEBUG=1` en plus (build de développement seulement) : egui encadre en rouge les éléments plus larges
+//! que la place restante (débordements de mise en page ; les retours à la ligne voulus sont aussi encadrés).
 
 use super::{App, Page, overlays, settings, stats, stream};
 use eframe::egui::{self, ColorImage};
@@ -108,6 +108,8 @@ fn setup(app: &mut App, i: usize) -> Option<&'static str> {
 impl App {
     pub(super) fn shots_step(&mut self, ctx: &egui::Context) {
         let Some(s) = &mut self.shots else { return };
+        // `Style::debug` n'existe que dans les builds de développement d'egui
+        #[cfg(debug_assertions)]
         if std::env::var_os("RLUI_SHOTS_DEBUG").is_some() {
             ctx.all_styles_mut(|st| st.debug.show_expand_width = true);
         }

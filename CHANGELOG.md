@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0
+
+RL-UI 3 — rewritten in Rust, with an in-game overlay.
+
+- **Native and light**: the whole app is rewritten in Rust, with a native interface instead of Electron. A single `RL-UI.exe` of 13.6 MB, nothing to install (version 2: a 104 MB installer, 324 MB on disk), about 90 MB of memory in one process (version 2: 320 to 400 MB in 3 or 4 processes), next to no CPU at rest.
+- **In-game overlay**: your counter (next to the boost gauge, horizontal or vertical, in the corner and at the size you choose) and, when you spectate, the caster view (scorebug and series, every player's boost, followed player, goal banner) drawn on top of Rocket League on your own screen. Clicks go through it and the game keeps the focus. The game must be in borderless mode (*Settings → Video → Display mode*); in exclusive fullscreen RL-UI says so instead of touching the game. New **In game** page, `Ctrl+Alt+Shift+O` hotkey and `/api/action/toggle-ingame` for a Stream Deck.
+- **Same data**: the matches, settings, themes and connections (OBS, Streamlabs, Twitch) of version 2 are picked up as they are, in the same folder (`%APPDATA%\RL-UI`). Quit version 2 before starting version 3: both use the same local port.
+- **Unchanged**: OBS / Streamlabs overlays and their URLs, themes, theme editor and gallery, OBS / Streamlabs actions, Stream Deck URLs, hotkeys, text files, chat commands.
+- **Updates**: version 3 is a single file and doesn't replace itself: it tells you when a new version is out, with the link to download it.
+
 ## 2.0.0
 
 RL-UI V2 — stable release.

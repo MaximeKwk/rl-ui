@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaximeKwk/rl-ui/releases"><img alt="Version" src="https://img.shields.io/badge/version-2.0.0-2fd2c6?style=flat-square&labelColor=12181b"></a>
+  <a href="https://github.com/MaximeKwk/rl-ui/releases"><img alt="Version" src="https://img.shields.io/badge/version-3.0.0-2fd2c6?style=flat-square&labelColor=12181b"></a>
   <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-a996ff?style=flat-square&labelColor=12181b&logo=windows&logoColor=white">
   <img alt="Rocket League" src="https://img.shields.io/badge/Rocket%20League-official%20Stats%20API-2fd2c6?style=flat-square&labelColor=12181b">
   <img alt="OBS and Streamlabs" src="https://img.shields.io/badge/OBS%20%7C%20Streamlabs-compatible-a996ff?style=flat-square&labelColor=12181b&logo=obsstudio&logoColor=white">
@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="https://github.com/MaximeKwk/rl-ui/releases"><b>Download</b></a> ·
-  <a href="#new-in-version-2">New in V2</a> ·
+  <a href="#new-in-version-3">New in V3</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#overlays">Overlays</a> ·
   <a href="#themes">Themes</a> ·
@@ -39,6 +39,27 @@
 > and the game's local log. It is therefore compatible with the anti-cheat (EAC).
 > The app is not digitally signed yet: on first launch, Windows SmartScreen may show a warning
 > (*More info → Run anyway*).
+
+## New in version 3
+
+RL-UI 3 is rewritten from the ground up in **Rust**, with a native interface instead of Electron: the same features,
+the same overlays and your same data, for a fraction of the weight.
+
+| | Version 2 | Version 3 |
+| --- | --- | --- |
+| Download | 104 MB installer | **13.6 MB**, a single `.exe` |
+| On disk | 324 MB | **15 MB** |
+| Memory | 320 to 400 MB, 3 or 4 processes | **about 90 MB**, 1 process |
+
+- **In-game overlay**: your counter (next to the boost gauge, horizontal or vertical, in the corner and at the size you
+  choose) and, when you spectate, the caster view, drawn **on top of Rocket League** on your own screen, not only on
+  stream. Clicks go through it and the game keeps the focus. The game must be in *Borderless* mode (*Settings → Video →
+  Display mode*): in exclusive fullscreen, RL-UI tells you instead of touching the game. Settings in the **In game**
+  page, show or hide it with `Ctrl+Alt+Shift+O`.
+- **Nothing to install**: one file, to keep wherever you like.
+- **Your data stays**: the matches, settings, themes and connections of version 2 are picked up as they are
+  (`%APPDATA%\RL-UI`). Quit version 2 before starting version 3 (both use the same local port), then you can uninstall it.
+- The OBS overlays and their URLs, the themes, the theme editor and the gallery don't change.
 
 ## New in version 2
 
@@ -130,8 +151,9 @@ flowchart LR
 
 **Requirements:** Windows 10 or 11 (64-bit), Rocket League on PC (Steam or Epic), OBS Studio 28+ or Streamlabs Desktop.
 
-1. **Install** `RL-UI-Setup-x.y.z.exe` from the [Releases](https://github.com/MaximeKwk/rl-ui/releases)
-   (or the portable version, no install needed).
+1. **Download** `RL-UI-x.y.z.exe` from the [Releases](https://github.com/MaximeKwk/rl-ui/releases) and run it:
+   a single file, nothing to install. Keep it in a folder of your choice (on first launch it unpacks its overlay
+   pages to `%LOCALAPPDATA%\RL-UI-v3`).
 2. **Launch Rocket League** and play a match. The Stats API is enabled by default in recent versions of the game; otherwise
    *Settings → Enable / repair the API*, then restart the game.
 3. **Add the overlays** in OBS or Streamlabs. Easiest: in the Overlays tab, drag the **Drag into OBS** button onto the OBS window, or click **Add to OBS** once OBS is connected in the Stream tab. By hand: *Sources → + → Browser*, paste the URL (see below).
@@ -241,7 +263,8 @@ OBS source: `http://127.0.0.1:5757/overlay/caster` in **full screen**. To split 
 | **Statistics** | Overview of a period (session, 7 days, 30 days, all time) per game mode, MMR curve, streaks, win rate after a win or a loss and as the session goes on, sessions compared with each other or with your average, session recap as an image to share, CSV export |
 | **Diagnostic** | Every match seen with the reason it was counted or not, one-click correction, health check of the detection, report to copy |
 | **Chat commands** | `!wl`, `!mmr`, `!last`, `!streak`… answered in your Twitch chat, plus your own commands |
-| **Automatic updates** | New versions download in the background; one click to install |
+| **In-game overlay** | Your counter, and the caster view when you spectate, drawn on top of Rocket League on your own screen |
+| **Update notice** | The app tells you when a new version is out, with the link to download it |
 | **Languages** | English by default, French available (interface, overlays, alerts, mode names) |
 | **Identification** | Your Steam / Epic account is recognized on its own: works in solo, duos and trios |
 
@@ -252,7 +275,7 @@ OBS source: `http://127.0.0.1:5757/overlay/caster` in **full screen**. To split 
 | **OBS Studio** 28+ | Shows a source or switches scene on overtime, win, loss, streak | *Tools → WebSocket Server Settings* → copy the password |
 | **Streamlabs Desktop** | The same automatic actions | *Settings → Remote Control* → *Show details* → copy the token |
 | **Stream Deck** | +1 win / loss, undo, pause, new session, caster series | *Website* action + “GET request in background” with the URLs from *Settings* |
-| **Hotkeys** | `Ctrl+Alt+Shift+↑` / `↓` / `Backspace` | Work even in game, customizable |
+| **Hotkeys** | `Ctrl+Alt+Shift+↑` / `↓` / `Backspace`, `Ctrl+Alt+Shift+O` shows or hides the in-game overlay | Work even in game, customizable |
 | **Text files** | `wins.txt`, `record.txt`, `mmr-session.txt`… for a “Text (GDI+)” source | `%APPDATA%\RL-UI\texte` |
 | **HTTP** | `/api/text/record`, `/api/text/mmrsession`… | Streamer.bot, Touch Portal, etc. |
 
@@ -306,12 +329,14 @@ RL-UI runs on your PC only: the dashboard and every action need a random local k
 
 ## Development
 
+RL-UI is written in Rust ([rustup](https://rustup.rs), the toolchain is pinned in `rust-toolchain.toml`); Node.js is only
+used for the development tools.
+
 ```bash
-npm install
-npm start          # run the app (Electron)
-npm test           # unit tests: tracker, MMR, game log, OBS / Streamlabs, themes, caster…
-npm run e2e        # end-to-end test with a fake Rocket League
-npm run dist       # installer + portable version in dist/
+cargo run -p rlui-app                    # run the app (pages served from web/, edit them without rebuilding)
+cargo test --workspace                   # unit tests: tracker, MMR, game log, OBS / Streamlabs, themes, caster…
+cargo build --release -p rlui-app        # target/release/RL-UI.exe, the single file to ship
+cargo build -p rlui-headless && npm install && npm run e2e   # end-to-end test with a fake Rocket League
 ```
 
 <details>
@@ -322,18 +347,22 @@ node tools/simulator.js otwin win loss --speed 10                     # fake Roc
 node tools/simulator.js spectate --speed 10                           # spectated match (caster mode)
 node tools/simulator.js win loss --log <Launch.log> --mmr 1150 --lag  # + game log with MMR
 node tools/sniff.js 120 capture.jsonl                                 # record the raw feed of the real game
-npm run headless                                                      # tracker without UInpx electron tools/promo/render.js rl-ui-2.mp4 --lang=en              # the promo video (tools/promo/promo.html, needs ffmpeg)
+cargo run -p rlui-headless                                            # tracker without UI
+npx electron tools/promo/render.js rl-ui-2.mp4 --lang=en              # the promo video (tools/promo/promo.html, needs ffmpeg)
 ```
+
+`RLUI_DATA`, `RLUI_DOCS` and `RLUI_LOG` run the app on test data instead of your own (see `crates/rlui-app/src/main.rs`).
 
 | Folder | Content |
 | --- | --- |
-| `core/` | Logic without Electron: Stats API client, tracker, MMR, caster feed, overlay server, OBS / Streamlabs |
-| `web/` | Dashboard, overlays and themes (HTML / CSS / JS, no framework); translations in `web/shared/i18n.js` |
-| `electron/` | Window, system tray, global hotkeys |
-| `tools/` · `test/` | Simulator, screenshots, tests |
+| `crates/rlui-core/` | Everything without UI: Stats API client, tracker, MMR, caster feed, overlay server, OBS / Streamlabs, Twitch, themes |
+| `crates/rlui-app/` | The app: native interface (egui), system tray, global hotkeys, in-game overlay, update notice |
+| `crates/rlui-headless/` | The tracker without UI (end-to-end test) |
+| `web/` | Overlays, theme editor, web dashboard and themes (HTML / CSS / JS, no framework), embedded in the exe; translations in `web/shared/i18n.js` |
+| `tools/` | Simulator, end-to-end test, icons, screenshots |
 
-**Releasing a version**: update `version` in `package.json` and the [changelog](CHANGELOG.md), then
-`git tag vX.Y.Z && git push --tags`. The GitHub workflow tests, builds and attaches the `.exe` files to the release.
+**Releasing a version**: update `version` in `Cargo.toml` (`[workspace.package]`) and the [changelog](CHANGELOG.md), then
+`git tag vX.Y.Z && git push --tags`. The GitHub workflow tests, builds and attaches `RL-UI-x.y.z.exe` to a draft release.
 </details>
 
 ## Disclaimer
