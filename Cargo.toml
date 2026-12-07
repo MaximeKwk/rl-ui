@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/rlui-core", "crates/rlui-app", "crates/rlui-headless"]
+
+[workspace.package]
+version = "3.0.0"
+edition = "2024"
+authors = ["Zoxam"]
+license-file = "LICENSE"
+repository = "https://github.com/MaximeKwk/rl-ui"
+rust-version = "1.90"
+
+[workspace.dependencies]
+rlui-core = { path = "crates/rlui-core" }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "io-util", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+windows = { version = "0.101", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_System_ProcessStatus",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Shell",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Dwm",
+] }
+
+# Exécutable léger et rapide : optimisation complète, un seul module de code, symboles retirés.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+debug = false
+incremental = false
+
+# Les dépendances restent optimisées en dev (egui et le parseur JSON sont lents sans optimisation)
+[profile.dev.package."*"]
+opt-level = 2

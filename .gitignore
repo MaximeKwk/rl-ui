@@ -6,3 +6,6 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Rust
+target/

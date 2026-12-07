@@ -1,0 +1,17 @@
+[package]
+name = "rlui-headless"
+description = "RL-UI sans interface (PC de stream, tests de bout en bout)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license-file.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rlui-headless"
+path = "src/main.rs"
+
+[dependencies]
+rlui-core.workspace = true
+tokio.workspace = true

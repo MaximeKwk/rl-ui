@@ -1,0 +1,14 @@
+[package]
+name = "rlui-core"
+description = "RL-UI : suivi des parties Rocket League, serveur des overlays et intégrations (sans interface)"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license-file.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
