@@ -1,7 +1,7 @@
 // Fenêtre console masquée dans la version publiée
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod ingame;
+use rlui_app::ingame;
 
 use eframe::egui;
 use std::sync::{Arc, OnceLock};
