@@ -4,6 +4,7 @@
 //! Les écritures sont regroupées : `save()` marque les données à écrire et prévient l'ordonnanceur
 //! (`on_save`), qui appelle `flush()` 250 ms plus tard ; `write()` écrit tout de suite.
 
+use crate::mmr::MmrData;
 use crate::record::{MatchRecord, Session};
 use crate::settings::{SECRET_SETTINGS, deep_merge, default_settings, migrate_defaults};
 use crate::util::{new_uuid, now_ms};
@@ -27,7 +28,9 @@ pub struct Data {
     pub matches: Vec<MatchRecord>,
     pub journal: Vec<Value>,
     pub market: Value,
-    /// Autres blocs (MMR, clés d'autres versions…) : gardés et réécrits tels quels.
+    /// Suivi du MMR (vraies valeurs, parties en attente) : géré par [`crate::mmr::MmrTracker`].
+    pub mmr: MmrData,
+    /// Autres blocs (clés d'autres versions…) : gardés et réécrits tels quels.
     pub extra: Map<String, Value>,
 }
 
@@ -41,6 +44,7 @@ impl Data {
             matches: Vec::new(),
             journal: Vec::new(),
             market: json!({ "installed": {}, "favorites": [] }),
+            mmr: MmrData::default(),
             extra: Map::new(),
         }
     }
@@ -56,6 +60,7 @@ struct OnDisk<'a> {
     matches: &'a [MatchRecord],
     journal: &'a [Value],
     market: &'a Value,
+    mmr: &'a MmrData,
     #[serde(flatten)]
     extra: &'a Map<String, Value>,
 }
@@ -144,6 +149,9 @@ impl Store {
             }
             if let Some(m) = raw.shift_remove("market") {
                 data.market = m;
+            }
+            if let Some(m) = raw.shift_remove("mmr") {
+                data.mmr = MmrData::from_value(&m);
             }
             data.extra = raw;
             let has_current = data.current_session_id.as_ref().is_some_and(|id| data.sessions.iter().any(|s| &s.id == id));
@@ -242,6 +250,7 @@ impl Store {
             matches: &d.matches,
             journal: &d.journal,
             market: &d.market,
+            mmr: &d.mmr,
             extra: &d.extra,
         })
     }
@@ -493,6 +502,30 @@ pub(crate) mod tests {
         assert_eq!(v["matches"][0]["zz"], 1);
         assert_eq!(v["settings"]["futur"], 7);
         assert!(v["currentSessionId"].is_string());
+    }
+
+    #[test]
+    fn bloc_mmr_type_relu_et_reecrit_a_l_identique() {
+        let d = TmpDir::new();
+        let mmr = r#"{"samples":[{"key":"a|11","accountId":"a","playlist":11,"mmr":1100,"mu":50,"tier":null,"partySize":1,"at":5},{"key":"a|11","accountId":"a","playlist":11,"mmr":1101.4,"mu":50.07,"tier":12,"at":6,"futur":[1]}],"last":{"a|11":{"mmr":1101.4,"mu":50.07,"tier":12,"at":6,"playlist":11,"accountId":"a"}},"pending":{"a|11":["x"],"a|13":[]},"algo":3,"autre":{"y":2}}"#;
+        let rec = r#"{"key":"a|11","playlist":11,"before":1101.4,"after":1111,"delta":9.6,"status":"estimated","learned":false}"#;
+        let src = format!(r#"{{"version":1,"matches":[{{"id":"x","endedAt":9,"result":"W","overtime":false,"mmr":{rec}}}],"mmr":{mmr},"apres":true}}"#);
+        std::fs::write(d.0.join("data.json"), src).unwrap();
+        let mut st = Store::open(&d.0, Vault::none());
+        assert_eq!(st.data.mmr.samples.len(), 2);
+        assert_eq!(st.data.mmr.algo, Some(3));
+        assert_eq!(st.data.mmr.pending.get("a|11"), Some(&vec!["x".to_owned()]));
+        assert!(!st.data.extra.contains_key("mmr") && st.data.extra.contains_key("apres"));
+        st.write().unwrap();
+        let text = std::fs::read_to_string(d.0.join("data.json")).unwrap();
+        // même texte : entiers sans décimale, null gardé, champ absent toujours absent, clés inconnues gardées
+        assert!(text.contains(&format!(r#","mmr":{mmr},"apres":true}}"#)), "{text}");
+        assert!(text.contains(&format!(r#""mmr":{rec}"#)), "{text}");
+        // bloc illisible : repart à vide, sans erreur
+        std::fs::write(d.0.join("data.json"), r#"{"mmr":"abîmé"}"#).unwrap();
+        let st = Store::open(&d.0, Vault::none());
+        assert!(st.data.mmr.samples.is_empty() && st.data.mmr.algo.is_none());
+        assert!(st.to_json().unwrap().contains(r#""mmr":{"samples":[],"last":{},"pending":{}}"#));
     }
 
     #[test]

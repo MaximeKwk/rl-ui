@@ -575,10 +575,9 @@ pub struct Series {
 pub fn mmr_series(store: &Store, mmr: &dyn MmrSource, account_id: Option<&str>, range: &str, now: i64, max_points: usize) -> Vec<Series> {
     // (session = depuis le début de la session en cours)
     let from = if range == "session" { store.session().started_at } else { range_ms(range).map_or(0, |ms| now - ms) };
-    let account_of = |key: &str| key.rfind('|').map_or("", |i| &key[..i]).to_owned();
     let mut keys: Vec<(String, Option<i64>, Vec<Point>)> = Vec::new();
     let mut push = |key: &str, playlist: Option<i64>, p: Point| {
-        if account_id.is_some_and(|a| account_of(key) != a) || !mmr.tracks(playlist) {
+        if account_id.is_some_and(|a| crate::mmr::account_of(key) != a) || !mmr.tracks(playlist) {
             return;
         }
         match keys.iter_mut().find(|k| k.0 == key) {
@@ -695,7 +694,9 @@ pub fn csv(list: &[&MatchRecord]) -> String {
 mod tests {
     use super::*;
     use crate::i18n::{Lang, set_thread_lang};
+    use crate::mmr::MmrTracker;
     use crate::record::MeStats;
+    use crate::rl_log_watcher::MmrSample;
     use crate::store::tests::TmpDir;
     use crate::vault::Vault;
 
@@ -716,6 +717,7 @@ mod tests {
     struct Setup {
         _dir: TmpDir,
         store: Store,
+        mmr: MmrTracker,
         t: i64,
         n: usize,
     }
@@ -726,7 +728,27 @@ mod tests {
             let dir = TmpDir::new();
             let mut store = Store::open(&dir.0, Vault::none());
             store.session_mut().started_at = T0;
-            Setup { _dir: dir, store, t: T0, n: 0 }
+            let mmr = MmrTracker::new(&mut store);
+            Setup { _dir: dir, store, mmr, t: T0, n: 0 }
+        }
+        /// Vraie valeur de MMR lue 30 s plus tard.
+        fn sample(&mut self, value: f64) {
+            self.t += 30_000;
+            let s = MmrSample {
+                account_id: ACC.into(),
+                account_name: "Nitro_42".into(),
+                playlist: 11,
+                mu: (value - 100.0) / 20.0,
+                mmr: value,
+                tier: None,
+                party_size: None,
+                at: Some(self.t),
+                secs: None,
+            };
+            self.mmr.on_sample(&mut self.store, &s);
+        }
+        fn series(&self, account_id: Option<&str>, range: &str) -> Vec<Series> {
+            mmr_series(&self.store, &self.mmr.view(&self.store), account_id, range, self.t, 400)
         }
         fn add(&mut self, result: &str, o: O) -> &MatchRecord {
             self.t += 2 * MIN + 6 * MIN;
@@ -748,7 +770,10 @@ mod tests {
                 me: Some(MeStats { id: Some(ACC.into()), name: "Nitro_42".into(), goals: o.goals.unwrap_or(1), assists: 1, saves: 2, shots: 4, score: 300, demos: 0 }),
                 ..Default::default()
             };
-            self.store.add_match(r)
+            let id = r.id.clone();
+            self.store.add_match(r);
+            self.mmr.on_match(&mut self.store, &id, false);
+            self.store.get_match(&id).unwrap()
         }
         fn w(&mut self, results: &[&str]) {
             for r in results {
@@ -841,17 +866,23 @@ mod tests {
     #[test]
     fn sessions_du_plus_recent_au_plus_ancien_et_moyenne() {
         let mut s = Setup::new();
+        s.sample(1000.0);
         s.w(&["W", "W", "L"]);
+        s.sample(1012.0);
         s.new_session(20);
         for r in ["L", "L", "L", "W"] {
             s.add(r, O { goals: Some(2), ..Default::default() });
         }
+        s.sample(990.0);
         s.new_session(20); // session vide : elle n'apparaît pas
         let r = sessions(&s.store, 100);
         assert_eq!(r.total, 2);
         let (b, a) = (&r.sessions[0], &r.sessions[1]);
         assert_eq!((a.played, a.wins, a.losses, a.win_rate, a.best_win_streak), (3, 2, 1, Some(67), 2));
         assert_eq!((b.played, b.wins, b.losses, b.win_rate, b.worst_loss_streak), (4, 1, 3, Some(25), 3));
+        assert_eq!(a.mmr_delta.map(|d| js_round(d.0)), Some(12.0), "variation réelle répartie sur les parties");
+        assert_eq!(b.mmr_delta.map(|d| js_round(d.0)), Some(-22.0));
+        assert!(!a.mmr_approx);
         assert_eq!(b.goals, Some(Num(2.0)));
         assert_eq!(a.mode, "2v2 Ranked");
         assert_eq!(a.time_played_sec, 3 * 360);
@@ -861,7 +892,69 @@ mod tests {
         assert_eq!(avg.sessions, 2);
         assert_eq!(avg.played, Some(Num(3.5)));
         assert_eq!(avg.win_rate, Some(43), "3 victoires sur 7");
-        assert_eq!(avg.mmr_delta, None);
+        assert_eq!(avg.mmr_delta.map(|d| js_round(d.0)), Some(-5.0));
+    }
+
+    #[test]
+    fn sessions_sans_vraie_valeur_mmr_estime() {
+        let mut s = Setup::new();
+        s.w(&["W", "W", "L"]);
+        let r = sessions(&s.store, 100);
+        let a = &r.sessions[0];
+        assert_eq!(a.mmr_delta, Some(Num(10.0)), "estimations par défaut : +10 +10 -10");
+        assert!(a.mmr_approx);
+        assert_eq!(a.mmr.len(), 1);
+        assert_eq!((a.mmr[0].name.as_str(), a.mmr[0].games, a.mmr[0].start, a.mmr[0].end), ("2v2 Ranked", 3, None, None));
+    }
+
+    #[test]
+    fn evolution_du_mmr_vraies_valeurs_et_valeur_apres_chaque_partie() {
+        let mut s = Setup::new();
+        s.sample(1000.0);
+        s.add("W", O::default());
+        s.sample(1015.0);
+        s.add("L", O::default());
+        s.sample(1004.0);
+        s.add("W", O::default()); // pas encore de vraie valeur : estimation
+        let list = s.series(Some(ACC), "all");
+        assert_eq!(list.len(), 1);
+        let x = &list[0];
+        assert_eq!(x.name, "2v2 Ranked");
+        assert_eq!(x.start, 1000);
+        assert_eq!(x.points[0].mmr, Num(1000.0));
+        let last = x.points.last().unwrap();
+        assert_eq!(last.approx, Some(true));
+        assert!(x.current_approx);
+        assert!(x.current > 1004);
+        assert!(x.max >= 1015);
+        assert_eq!(x.delta, x.current - 1000);
+        assert!(x.points.windows(2).all(|w| w[1].at >= w[0].at), "ordre chronologique");
+        // un autre compte : rien
+        assert!(s.series(Some("Epic|x|0"), "all").is_empty());
+        // tous les comptes
+        assert_eq!(s.series(None, "all").len(), 1);
+        let j = serde_json::to_value(x).unwrap();
+        assert_eq!(j["points"][0], serde_json::json!({ "at": T0 + 30_000, "mmr": 1000, "real": true }));
+        assert_eq!(j["currentApprox"], true);
+    }
+
+    #[test]
+    fn evolution_du_mmr_la_periode_garde_le_point_de_depart_d_avant() {
+        let mut s = Setup::new();
+        s.sample(900.0);
+        s.add("W", O::default());
+        s.sample(915.0);
+        s.new_session(24 * 20);
+        s.add("W", O::default());
+        s.sample(930.0);
+        let list = s.series(Some(ACC), "7d");
+        let x = &list[0];
+        assert_eq!(x.start, 915, "valeur connue juste avant la période");
+        assert_eq!(x.delta, 15);
+        assert!(x.points.iter().all(|p| p.at >= s.t - 7 * DAY));
+        // depuis le début de la session en cours
+        let sess = s.series(Some(ACC), "session");
+        assert_eq!((sess[0].start, sess[0].delta, sess[0].current_approx), (915, 15, false));
     }
 
     #[test]
