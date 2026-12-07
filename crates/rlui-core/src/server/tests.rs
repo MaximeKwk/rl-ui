@@ -190,11 +190,44 @@ async fn routes_cles_et_en_tetes() {
     assert_eq!(csv.status, 200);
     assert_eq!(csv.header("content-disposition"), Some("attachment; filename=\"rl-ui-matches.csv\""));
 
-    // galerie injoignable (branchée à l'étape 4) : un message clair
-    let mk: Value = serde_json::from_str(&get(port, &format!("/api/market?key={key}")).await.body).unwrap();
-    assert_eq!(mk.at("ok"), false);
-    assert!(mk.at("error").is_string());
-    assert_eq!(mk.at("themes"), &json!([]));
+    // thèmes (sans réseau) : thème intégré, création depuis l'éditeur, lecture, vérification, suppression
+    let parse = |h: &Http| serde_json::from_str::<Value>(&h.body).unwrap();
+    let th = get(port, "/api/theme/signature").await;
+    assert_eq!(th.status, 200);
+    let th = parse(&th);
+    assert_eq!(th.at("id"), "signature");
+    assert!(th.at("css").as_str().is_some_and(|c| c.starts_with("/themes/signature/theme.css?v=")), "{th}");
+    let css = get(port, "/themes/signature/theme.css").await;
+    assert_eq!(css.status, 200);
+    assert!(css.header("content-security-policy").is_some_and(|c| c.contains("sandbox")));
+    assert_eq!(get(port, "/themes/signature/../../Cargo.toml").await.status, 404);
+    let starter = get(port, &format!("/api/themes/starter?overlay=alerts&key={key}")).await;
+    assert_eq!(starter.status, 200);
+    assert!(parse(&starter).at("composition").is_object());
+    assert_eq!(get(port, &format!("/api/themes/starter?overlay=nope&key={key}")).await.status, 404);
+    let created = request(port, "POST", &format!("/api/themes/create?key={key}"), &format!("127.0.0.1:{port}"), r#"{"name":"Mon thème","starter":"signature"}"#).await;
+    assert_eq!(created.status, 200, "{}", created.body);
+    let id = parse(&created).at("id").as_str().unwrap().to_owned();
+    let src = parse(&get(port, &format!("/api/themes/{id}/source?key={key}")).await);
+    assert_eq!(src.at("ok"), true);
+    assert_eq!(src.at("active"), false);
+    let dash = parse(&get(port, &format!("/api/dashboard?key={key}")).await);
+    assert!(dash.at("themes.list").as_array().unwrap().iter().any(|t| t.at("id") == id.as_str() && t.get("dir").is_none() && t.at("market").is_null()));
+    assert!(parse(&get(port, &format!("/api/themes/{id}/check?key={key}")).await).at("problems").is_array());
+    let zip = get(port, &format!("/api/themes/{id}/export?key={key}")).await;
+    assert_eq!(zip.header("content-type"), Some("application/zip"));
+    let del = request(port, "DELETE", &format!("/api/themes/{id}?key={key}"), &format!("127.0.0.1:{port}"), "").await;
+    assert_eq!(parse(&del).at("ok"), true);
+    assert!(engine.with(|c| c.themes.get(&id).is_none()));
+
+    // logiciel de stream désactivé, pas de programme de mise à jour : des réponses claires, sans réseau
+    let scenes = parse(&get(port, &format!("/api/obs/scenes?key={key}")).await);
+    assert_eq!(scenes.at("ok"), false);
+    assert!(scenes.at("error").is_string());
+    let upd = request(port, "POST", &format!("/api/update/check?key={key}"), &format!("127.0.0.1:{port}"), "").await;
+    assert_eq!(upd.status, 400);
+    let photo = request(port, "POST", &format!("/api/caster/photo?name=Zoxam&ext=exe&key={key}"), &format!("127.0.0.1:{port}"), "MZ").await;
+    assert_eq!(photo.status, 400);
 
     server.stop().await;
     assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err(), "port libéré");

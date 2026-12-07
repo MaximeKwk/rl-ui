@@ -2,21 +2,26 @@
 //! « le jeu est-il lancé ? ») et le serveur des overlays.
 
 use super::{Core, CoreConfig, Effect, Hooks, RL_CHECK_MS};
+use crate::fetch::HttpClient;
 use crate::hub::Hub;
+use crate::market::{Market, MarketStore};
 use crate::rl_config;
 use crate::rl_log_watcher::{self, LogWatcher, POLL_MS};
 use crate::server::{self, ServerHandle};
 use crate::stats_api::StatsApiClient;
 use crate::store::Store;
+use crate::stream_bridge::{StreamBridge, StreamEvent};
 use crate::tr;
+use crate::twitch::{TwitchChat, TwitchEvent, TwitchOptions};
 use crate::util::{JsonExt, now_ms};
 use crate::vault::Vault;
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinHandle;
 
 /// Ce qu'il faut pour lancer le moteur.
@@ -32,6 +37,8 @@ pub struct EngineConfig {
     pub hooks: Hooks,
 }
 
+type Events = (UnboundedReceiver<StreamEvent>, UnboundedReceiver<TwitchEvent>);
+
 struct Inner {
     core: Mutex<Core>,
     hub: Arc<Hub>,
@@ -40,6 +47,46 @@ struct Inner {
     tasks: Mutex<Vec<JoinHandle<()>>>,
     log_watcher: Mutex<Option<LogWatcher>>,
     server: tokio::sync::Mutex<Option<ServerHandle>>,
+    /// Galerie, pont OBS / Streamlabs et chat Twitch : ils relisent les réglages dans le cœur, donc ne
+    /// sont jamais appelés pendant qu'il est verrouillé (ordre des verrous : le leur, puis le cœur).
+    market: Arc<Market>,
+    bridge: StreamBridge,
+    chat: TwitchChat,
+    /// Leurs événements, lus dès le démarrage.
+    events: Mutex<Option<Events>>,
+}
+
+fn lock_core(i: &Inner) -> MutexGuard<'_, Core> {
+    i.core.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Réglages actuels, lus par le pont OBS et le chat (moteur disparu : rien).
+fn settings_of(me: &Weak<Inner>) -> Value {
+    me.upgrade().map_or(Value::Null, |i| lock_core(&i).store.settings().clone())
+}
+
+/// `data.market` et `market.url` vus par la galerie, dans le stockage du moteur.
+struct CoreStore(Weak<Inner>);
+
+impl MarketStore for CoreStore {
+    fn custom_url(&self) -> String {
+        self.0.upgrade().map_or(String::new(), |i| lock_core(&i).store.settings().at("market.url").as_str().unwrap_or("").to_owned())
+    }
+
+    fn market(&self) -> Value {
+        self.0.upgrade().map_or(Value::Null, |i| lock_core(&i).store.data.market.clone())
+    }
+
+    fn set_market(&self, market: Value, save: bool) {
+        if let Some(i) = self.0.upgrade() {
+            let mut c = lock_core(&i);
+            c.store.data.market = market;
+            if save {
+                c.store.save();
+                c.after();
+            }
+        }
+    }
 }
 
 /// Le moteur partagé (clonage peu coûteux) : la boucle, le serveur et l'interface s'en servent ensemble.
@@ -70,9 +117,26 @@ impl Engine {
     pub fn from_core(cfg: CoreConfig) -> Engine {
         let hub = Arc::new(Hub::new());
         let wake = Arc::new(Notify::new());
-        let core = Core::new(cfg, hub.clone(), wake.clone());
-        Engine {
-            inner: Arc::new(Inner {
+        let mut core = Core::new(cfg, hub.clone(), wake.clone());
+        let themes = core.themes.clone();
+        let version = core.version.clone();
+        let vault = core.store.vault().clone();
+        let data_dir = core.data_dir.clone();
+        let inner = Arc::new_cyclic(|me: &Weak<Inner>| {
+            let settings: Arc<dyn Fn() -> Value + Send + Sync> = {
+                let me = me.clone();
+                Arc::new(move || settings_of(&me))
+            };
+            let market = Arc::new(Market::new(Arc::new(CoreStore(me.clone())), themes, &version, Arc::new(HttpClient::new())));
+            let (bridge, obs_rx) = StreamBridge::new(settings.clone());
+            // réponse d'une commande du chat (appelée par la tâche du chat, moteur libre)
+            let render: Arc<dyn Fn(&Value) -> String + Send + Sync> = {
+                let me = me.clone();
+                Arc::new(move |cmd: &Value| me.upgrade().map_or(String::new(), |i| lock_core(&i).chat_response(cmd)))
+            };
+            let (chat, chat_rx) = TwitchChat::new(TwitchOptions::new(data_dir, settings, render, vault));
+            core.chat_status = super::state::to_value(&chat.status());
+            Inner {
                 core: Mutex::new(core),
                 hub,
                 wake,
@@ -80,12 +144,32 @@ impl Engine {
                 tasks: Mutex::new(Vec::new()),
                 log_watcher: Mutex::new(None),
                 server: tokio::sync::Mutex::new(None),
-            }),
-        }
+                market,
+                bridge,
+                chat,
+                events: Mutex::new(Some((obs_rx, chat_rx))),
+            }
+        });
+        Engine { inner }
     }
 
     fn lock(&self) -> MutexGuard<'_, Core> {
-        self.inner.core.lock().unwrap_or_else(PoisonError::into_inner)
+        lock_core(&self.inner)
+    }
+
+    /// Galerie de thèmes de la communauté.
+    pub fn market(&self) -> &Arc<Market> {
+        &self.inner.market
+    }
+
+    /// Pont vers OBS / Streamlabs.
+    pub fn bridge(&self) -> &StreamBridge {
+        &self.inner.bridge
+    }
+
+    /// Chat Twitch.
+    pub fn chat(&self) -> &TwitchChat {
+        &self.inner.chat
     }
 
     /// Travaille sur le cœur (verrouillé le temps de `f`), puis lance le travail asynchrone qu'il demande.
@@ -121,6 +205,21 @@ impl Engine {
                     tokio::time::sleep(Duration::from_millis(300)).await;
                     me.restart_server().await;
                 });
+            }
+            // (appelés aussi depuis le fil de l'interface : on entre dans le runtime pour leurs tâches)
+            Effect::ObsApply => {
+                let _rt = self.inner.rt.enter();
+                self.inner.bridge.apply();
+            }
+            Effect::ObsTrigger(ty) => {
+                let bridge = self.inner.bridge.clone();
+                self.inner.rt.spawn(async move {
+                    bridge.trigger(&ty).await;
+                });
+            }
+            Effect::ChatConfigure => {
+                let _rt = self.inner.rt.enter();
+                self.inner.chat.configure();
             }
         }
     }
@@ -164,6 +263,35 @@ impl Engine {
         // minuteries du cœur
         let me = self.clone();
         self.spawn(async move { me.timers().await });
+
+        // thèmes (dossier surveillé), chat Twitch, logiciel de stream
+        let (themes, themes_rx) = self.with(|c| (c.themes.clone(), c.themes_rx.take()));
+        themes.watch();
+        if let Some(mut rx) = themes_rx {
+            let me = self.clone();
+            self.spawn(async move {
+                while rx.recv().await.is_some() {
+                    me.with(Core::themes_changed);
+                }
+            });
+        }
+        let events = self.inner.events.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some((mut obs_rx, mut chat_rx)) = events {
+            let me = self.clone();
+            self.spawn(async move {
+                while let Some(ev) = obs_rx.recv().await {
+                    me.with(|c| c.on_stream_event(ev));
+                }
+            });
+            let me = self.clone();
+            self.spawn(async move {
+                while let Some(ev) = chat_rx.recv().await {
+                    me.with(|c| c.on_chat_event(ev));
+                }
+            });
+        }
+        self.inner.chat.start();
+        self.inner.bridge.apply();
 
         let port = self.start_server().await?;
         let wanted = self.with(|c| c.store.settings().num_at("port").unwrap_or(5757.0));
@@ -230,13 +358,17 @@ impl Engine {
         if let Some(mut w) = watcher {
             w.stop();
         }
-        self.with(|c| {
+        let themes = self.with(|c| {
             if let Some(api) = c.stats_api.take() {
                 api.stop();
             }
             // (jeu disparu en pleine partie : elle est close maintenant plutôt qu'oubliée)
             c.shutdown();
+            c.themes.clone()
         });
+        themes.stop();
+        self.inner.chat.stop();
+        self.inner.bridge.stop();
         self.stop_server().await;
         self.with(|c| c.store.flush());
     }

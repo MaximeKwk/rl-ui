@@ -2,6 +2,7 @@
 //! tableau de bord, mode caster, statistiques.
 
 use super::{Core, DONATE_URL};
+use crate::diagnostic::{self, DiagCore};
 use crate::insights;
 use crate::mmr::{MmrTracker, Summary, SummaryEntry};
 use crate::playlists;
@@ -11,7 +12,7 @@ use crate::stats;
 use crate::text_export::{custom_template, render_template, template_vars};
 use crate::tr;
 use crate::tracker::LiveState;
-use crate::util::{JsonExt, js_number, js_round, js_string, truthy};
+use crate::util::{JsonExt, js_number, js_round, js_string, num_value, truthy};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -106,9 +107,30 @@ impl Core {
 
     // ---------------------------------------------------------------- réglages des overlays
 
-    /// Thème des overlays : feuille de style, couleurs et sons qu'il apporte (branché avec les thèmes).
-    pub fn theme_info(&self, _id: &str) -> Option<Value> {
-        None
+    /// Thème des overlays : feuille de style, couleurs et sons qu'il apporte (thème inconnu : celui par défaut).
+    pub fn theme_info(&self, id: &str) -> Option<Value> {
+        let t = self.themes.get(id).or_else(|| self.themes.get(DEFAULT_THEME))?;
+        let v = js_round(self.themes.stamp(&t.id));
+        let v_txt = crate::util::js_num_str(v);
+        let sounds: Map<String, Value> = t.sounds.iter().map(|(ty, rel)| (ty.clone(), Value::String(format!("/themes/{}/{}?v={v_txt}", t.id, js_string(rel))))).collect();
+        // un thème composé (éditeur) n'a pas de feuille de style : les overlays qu'il ne redessine pas
+        // (alertes, récap…) prennent l'habillage du thème intégré qu'il désigne (« base »)
+        let look = if t.format == crate::theme_format::FORMAT {
+            t.base.as_deref().and_then(|b| self.themes.get(b)).or_else(|| self.themes.get(DEFAULT_THEME))
+        } else {
+            Some(t.clone())
+        };
+        let css = look.filter(|l| l.has_css).map(|l| format!("/themes/{}/theme.css?v={}", l.id, crate::util::js_num_str(js_round(self.themes.stamp(&l.id)))));
+        Some(json!({
+            "id": t.id,
+            "name": t.name,
+            "css": css,
+            "sounds": sounds,
+            "colors": t.colors,
+            "compose": t.compose,
+            "assets": format!("/themes/{}/", t.id),
+            "v": num_value(v),
+        }))
     }
 
     fn themed_overlay(&self) -> Value {
@@ -117,6 +139,17 @@ impl Core {
             // couleurs réglées par l'utilisateur, avant celles du thème : le compteur « Boost » garde les siennes
             let base = json!({ "win": m.get("winColor"), "loss": m.get("lossColor"), "ot": m.get("otColor") });
             m.insert("baseColors".into(), base);
+            let pack = m.get("themePack").filter(|p| truthy(p)).map(js_string).unwrap_or_else(|| DEFAULT_THEME.into());
+            let t = self.themes.get(&pack).or_else(|| self.themes.get(DEFAULT_THEME));
+            if let Some(t) = t
+                && m.get("themeColors") != Some(&Value::Bool(false))
+            {
+                for (k, key) in [("win", "winColor"), ("loss", "lossColor"), ("ot", "otColor")] {
+                    if let Some(c) = t.colors.get(k).filter(|c| truthy(c)) {
+                        m.insert(key.into(), c.clone());
+                    }
+                }
+            }
         }
         o
     }
@@ -172,9 +205,49 @@ impl Core {
         (!self.hooks.no_donate).then_some(DONATE_URL)
     }
 
-    /// Résumé du diagnostic envoyé avec l'état du tableau de bord (branché avec le module de diagnostic).
+    /// Ce que le diagnostic regarde, pris dans le moteur (mêmes champs que `core` en v2).
+    fn with_diag<R>(&self, f: impl FnOnce(&DiagCore) -> R) -> R {
+        let mut lw = to_value(&self.log);
+        if let Value::Object(m) = &mut lw {
+            m.insert("logPath".into(), Value::String(path_str(&self.log_path)));
+        }
+        let api = to_value(&self.api_status());
+        let rl_config = self.rl_config.as_ref().map(to_value);
+        let acc = self.log.account.as_ref().map(|a| a.id.as_str());
+        let known: Vec<Value> = self.mmr.known(&self.store, acc).iter().map(to_value).collect();
+        let overlays = match to_value(&self.hub.overlay_clients()) {
+            Value::Object(m) => m,
+            _ => Map::new(),
+        };
+        let logs: Vec<Value> = self.logs.iter().map(to_value).collect();
+        let tracks = |pl: &Value| self.mmr.tracks(&self.store, pl.as_i64().or_else(|| pl.as_f64().map(|f| f as i64)));
+        let has_match = |id: &str| self.store.has_match(id);
+        let d = DiagCore {
+            version: &self.version,
+            settings: self.store.settings(),
+            rl_running: self.rl_running,
+            api: &api,
+            log_watcher: &lw,
+            rl_config: rl_config.as_ref(),
+            mmr_known: &known,
+            mmr_tracks: &tracks,
+            overlay_clients: &overlays,
+            journal: &self.store.data.journal,
+            has_match: &has_match,
+            logs: &logs,
+            data_dir: &self.data_dir,
+            matches: self.store.data.matches.len(),
+            sessions: self.store.data.sessions.len(),
+        };
+        f(&d)
+    }
+
+    /// Résumé du diagnostic envoyé avec l'état du tableau de bord.
     pub fn diag_summary(&self) -> Value {
-        json!({ "checks": [], "level": "ok", "rev": self.journal_rev, "notice": null })
+        self.with_diag(|d| {
+            let checks = diagnostic::checks(d);
+            json!({ "checks": checks, "level": diagnostic::worst(&checks), "rev": self.journal_rev, "notice": diagnostic::notice(d) })
+        })
     }
 
     pub fn dashboard_state(&self) -> Value {
@@ -229,39 +302,61 @@ impl Core {
         })
     }
 
-    /// État du logiciel de stream (branché avec les intégrations).
+    /// État du logiciel de stream (dernier connu).
     pub fn obs_status(&self) -> Value {
-        Value::Null
+        self.obs_status.clone()
     }
 
-    /// État du chat Twitch (branché avec les intégrations).
+    /// État du chat Twitch (dernier connu).
     pub fn chat_status(&self) -> Value {
-        Value::Null
+        self.chat_status.clone()
     }
 
-    /// Thèmes installés (branché avec les thèmes).
+    /// Thèmes installés, avec pour ceux qui viennent de la galerie leur identifiant dans le catalogue.
     pub fn theme_list(&self) -> Value {
-        Value::Array(Vec::new())
+        let mut from: Map<String, Value> = Map::new();
+        if let Some(inst) = self.store.data.market.get("installed").and_then(Value::as_object) {
+            for (mid, v) in inst {
+                from.insert(js_string(v.at("theme")), Value::String(mid.clone()));
+            }
+        }
+        let list = self
+            .themes
+            .list()
+            .iter()
+            .map(|t| {
+                let mut v = to_value(t);
+                if let Value::Object(m) = &mut v {
+                    m.shift_remove("dir");
+                    m.insert("market".into(), from.get(&t.id).cloned().unwrap_or(Value::Null));
+                }
+                v
+            })
+            .collect();
+        Value::Array(list)
     }
 
-    /// Fichier d'un thème installé, servi sous `/themes/<id>/…` (branché avec les thèmes).
-    pub fn theme_file(&self, _id: &str, _rel: &str) -> Option<PathBuf> {
-        None
+    /// Fichier d'un thème installé, servi sous `/themes/<id>/…`.
+    pub fn theme_file(&self, id: &str, rel: &str) -> Option<PathBuf> {
+        self.themes.file(id, rel)
     }
 
-    /// Logo ou photo du mode caster, servi sous `/caster-assets/…` (branché avec les assets caster).
-    pub fn caster_asset_file(&self, _name: &str) -> Option<PathBuf> {
-        None
+    /// Logo ou photo du mode caster, servi sous `/caster-assets/…`.
+    pub fn caster_asset_file(&self, name: &str) -> Option<PathBuf> {
+        self.caster_assets.file(name)
     }
 
-    /// Diagnostic complet : vérifications et journal des parties (branché avec le module de diagnostic).
+    /// Diagnostic complet : vérifications et journal des parties.
     pub fn diagnostic(&self) -> Value {
-        json!({ "checks": [], "level": "ok", "rev": self.journal_rev, "journal": [] })
+        self.with_diag(|d| {
+            let checks = diagnostic::checks(d);
+            json!({ "checks": checks, "level": diagnostic::worst(&checks), "rev": self.journal_rev, "journal": diagnostic::journal_view(d, true) })
+        })
     }
 
-    /// Rapport texte à copier (branché avec le module de diagnostic).
+    /// Rapport texte à copier.
     pub fn diagnostic_report(&self) -> String {
-        String::new()
+        self.with_diag(diagnostic::report)
     }
 
     // ---------------------------------------------------------------- mode caster
@@ -339,18 +434,18 @@ impl Core {
         })
     }
 
-    /// Logo d'une équipe (branché avec les images du mode caster).
-    fn caster_logo_url(&self, _team: i64) -> Value {
-        Value::Null
+    /// Logo d'une équipe.
+    fn caster_logo_url(&self, team: i64) -> Value {
+        u8::try_from(team).ok().and_then(|t| self.caster_assets.logo_url(t)).map_or(Value::Null, Value::String)
     }
 
-    /// Photo d'un joueur (branché avec les images du mode caster).
-    fn caster_photo_url(&self, _name: &str) -> Value {
-        Value::Null
+    /// Photo d'un joueur.
+    fn caster_photo_url(&self, name: &str) -> Value {
+        self.caster_assets.photo_url(name).map_or(Value::Null, Value::String)
     }
 
     fn caster_photos(&self) -> Value {
-        Value::Array(Vec::new())
+        Value::Array(self.caster_assets.photos())
     }
 
     // ---------------------------------------------------------------- textes, chat

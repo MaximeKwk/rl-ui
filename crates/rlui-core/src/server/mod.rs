@@ -475,23 +475,151 @@ async fn route(engine: &Engine, mut req: Req, p: &str, peer: SocketAddr) -> Resu
             return Ok(json(200, &engine.with(|c| c.delete_sound(ty))));
         }
     }
-    if let Some(r) = integrations(p) {
+    if let Some(r) = integrations(engine, &mut req, p, &method, &query).await? {
         return Ok(r);
     }
     if p == "/api/open" && post {
         let b = read_json(&mut req, BODY_LIMIT).await?;
-        return Ok(json(200, &json!({ "ok": engine.with(|c| c.open(b.at("target"), b.at("url"))) })));
+        return Ok(json(200, &json!({ "ok": engine.open(b.at("target"), b.at("url")) })));
     }
     Ok(json(404, &json!({ "ok": false, "error": tr!("s.unknownRoute") })))
 }
 
-/// Routes des intégrations (OBS, Twitch, thèmes, galerie, mises à jour) : branchées avec les modules de
-/// l'étape 4. En attendant, la galerie répond comme quand le site est injoignable.
-fn integrations(p: &str) -> Option<Resp> {
-    if p == "/api/market" {
-        return Some(json(200, &json!({ "ok": false, "error": tr!("s.mk.offline"), "themes": [] })));
+/// Routes des intégrations : chat Twitch, mises à jour, images du mode caster, logiciel de stream,
+/// galerie de thèmes, thèmes installés et éditeur. (Aucune ne recouvre une route précédente.)
+async fn integrations(engine: &Engine, req: &mut Req, p: &str, method: &Method, query: &Map<String, Value>) -> Result<Option<Resp>, String> {
+    let post = method == Method::POST;
+    let q = |k: &str| query.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+    let some = |r: Resp| Ok(Some(r));
+
+    if let Some(name) = p.strip_prefix("/api/chat/")
+        && matches!(name, "login" | "logout" | "reconnect")
+        && post
+    {
+        let r = engine.chat_action(name).await;
+        return some(json(ok_code(&r), &r));
     }
-    None
+    if let Some(name) = p.strip_prefix("/api/update/")
+        && matches!(name, "check" | "install")
+        && post
+    {
+        let r = engine.update_action(name).await;
+        return some(json(ok_code(&r), &r));
+    }
+    if let Some(kind) = p.strip_prefix("/api/caster/")
+        && matches!(kind, "logo" | "photo")
+        && (post || method == Method::DELETE)
+    {
+        let key = q(if kind == "logo" { "team" } else { "name" });
+        if method == Method::DELETE {
+            return some(json(200, &engine.with(|c| c.caster_image_remove(kind, &key))));
+        }
+        let buf = read_body(req, 5 * 1024 * 1024).await?;
+        let ext = q("ext");
+        let r = engine.with(|c| c.caster_image(kind, &key, &buf, &ext));
+        return some(json(ok_code(&r), &r));
+    }
+
+    // ---- logiciel de stream
+    if p == "/api/obs/scenes" {
+        return some(json(200, &engine.obs_scenes().await));
+    }
+    if p == "/api/obs/add-overlay" && post {
+        let b = read_json(req, BODY_LIMIT).await?;
+        let r = engine.obs_add_overlay(&text_or_empty(b.at("id"))).await;
+        return some(json(ok_code(&r), &r));
+    }
+
+    // ---- galerie de thèmes de la communauté
+    if p == "/api/market" {
+        return some(json(200, &engine.market_view(q("refresh") == "1").await));
+    }
+    if p == "/api/market/install" && post {
+        let b = read_json(req, BODY_LIMIT).await?;
+        let r = engine.market_install(&text_or_empty(b.at("id")), truthy(b.at("use"))).await;
+        return some(json(ok_code(&r), &r));
+    }
+    if p == "/api/market/open" && post {
+        let b = read_json(req, BODY_LIMIT).await?;
+        let id = text_or_empty(b.at("id"));
+        return some(json(200, &json!({ "ok": engine.with(|c| c.open_market_theme(&id)) })));
+    }
+    if p == "/api/market/favorite" && post {
+        let b = read_json(req, BODY_LIMIT).await?;
+        return some(json(200, &engine.market_favorite(&text_or_empty(b.at("id")), truthy(b.at("on")))));
+    }
+    if p == "/api/market/theme" {
+        return some(match engine.market_theme(&q("id")).await {
+            Some(t) => json(200, &json!({ "ok": true, "id": t.get("id"), "colors": t.get("colors"), "counter": t.get("counter"), "compose": t.get("compose"), "images": t.get("images") })),
+            None => json(404, &json!({ "ok": false })),
+        });
+    }
+    if p == "/api/market/file" {
+        return some(match engine.market_file(&q("id"), &q("path")).await {
+            Some(f) => respond(200, f.mime, f.data, &[("Cache-Control", "private, max-age=86400"), ("Content-Security-Policy", "default-src 'none'; sandbox")]),
+            None => text(404, "Introuvable"),
+        });
+    }
+
+    // ---- thèmes installés et éditeur
+    if p == "/api/themes/install" && post {
+        let buf = read_body(req, 60 * 1024 * 1024).await?;
+        let r = engine.with(|c| c.install_theme(&buf));
+        return some(json(ok_code(&r), &r));
+    }
+    if p == "/api/themes/create" && post {
+        let b = read_json(req, BODY_LIMIT).await.unwrap_or_else(|_| json!({}));
+        let r = engine.with(|c| c.create_theme(&text_or_empty(b.at("name")), &text_or_empty(b.at("starter"))));
+        return some(json(ok_code(&r), &r));
+    }
+    if p == "/api/themes/starter" {
+        let r = engine.with(|c| c.overlay_starter(&q("overlay")));
+        return some(json(if ok_code(&r) == 200 { 200 } else { 404 }, &r));
+    }
+    let Some(rest) = p.strip_prefix("/api/themes/") else { return Ok(None) };
+    let (id, what) = rest.split_once('/').unwrap_or((rest, ""));
+    if id.is_empty() || !id.chars().all(id_char) {
+        return Ok(None);
+    }
+    match what {
+        "source" if method == Method::GET => {
+            let r = engine.with(|c| c.theme_source(id));
+            some(json(if ok_code(&r) == 200 { 200 } else { 404 }, &r))
+        }
+        "source" if post || method == Method::PUT => {
+            let data = read_json(req, 512 * 1024).await?;
+            let r = engine.with(|c| c.save_theme_source(id, &data));
+            some(json(ok_code(&r), &r))
+        }
+        "image" if post => {
+            let buf = read_body(req, 2 * 1024 * 1024 + 1024).await?;
+            let name = or_default(q("name"), "image");
+            let r = engine.with(|c| c.save_theme_image(id, &buf, &name));
+            some(json(ok_code(&r), &r))
+        }
+        "preview" if post => {
+            let buf = read_body(req, 1024 * 1024 + 1024).await?;
+            let r = engine.with(|c| c.save_theme_preview(id, &buf));
+            some(json(ok_code(&r), &r))
+        }
+        "check" => some(json(200, &engine.with(|c| c.check_theme(id)))),
+        "duplicate" if post => {
+            let b = read_json(req, BODY_LIMIT).await.unwrap_or_else(|_| json!({}));
+            let name = b.at("name").as_str().map(str::to_owned);
+            let open = b.at("open") != &Value::Bool(false);
+            let r = engine.with(|c| c.duplicate_theme(id, name.as_deref(), open));
+            some(json(ok_code(&r), &r))
+        }
+        "export" => some(match engine.with(|c| c.themes.export_zip(id)) {
+            Ok((name, data)) => {
+                let disposition = format!("attachment; filename=\"{name}\"");
+                respond(200, "application/zip", data, &[("Content-Disposition", &disposition)])
+            }
+            Err(e) => json(404, &json!({ "ok": false, "error": e })),
+        }),
+        "" if method == Method::DELETE => some(json(200, &json!({ "ok": engine.remove_theme(id) }))),
+        _ => Ok(None),
+    }
 }
 
 fn ok_code(r: &Value) -> u16 {

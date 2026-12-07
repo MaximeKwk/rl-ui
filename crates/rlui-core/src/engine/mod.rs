@@ -7,12 +7,15 @@
 //! asynchrone (messages du jeu et du journal), le serveur HTTP/WebSocket et l'interface native.
 
 mod actions;
+mod integrations;
 mod run;
 mod state;
 
 pub use run::{Engine, EngineConfig};
 
 use crate::caster::{CasterFeed, CasterOut};
+use crate::caster_assets::CasterAssets;
+use crate::themes::{ThemeEvent, ThemeManager};
 use crate::hub::{Filter, Hub};
 use crate::journal;
 use crate::mmr::{MmrTracker, MmrUpdate};
@@ -33,6 +36,7 @@ use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Notify;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 /// Regroupement des envois de l'état (`_changed` de la v2).
 pub const CHANGE_DELAY_MS: i64 = 120;
@@ -67,17 +71,30 @@ pub struct Hooks {
     pub on_settings_changed: Option<SettingsHook>,
     /// Le serveur des overlays a redémarré sur ce port.
     pub on_server_restarted: Option<Arc<dyn Fn(u16) + Send + Sync>>,
+    /// Mise à jour du logiciel (absent : « pas de mise à jour ici », comme la v2 hors Electron).
+    pub update_action: Option<UpdateHook>,
     /// Version du Microsoft Store : pas de lien de don (ses règles encadrent les paiements proposés).
     pub no_donate: bool,
 }
 
+/// Mise à jour du logiciel (`check` / `install`), fournie par l'application de bureau.
+pub type UpdateHook = Arc<dyn Fn(&str) -> std::pin::Pin<Box<dyn Future<Output = Value> + Send>> + Send + Sync>;
+
 /// Travail asynchrone demandé par le moteur, fait par [`Engine`] une fois le verrou rendu.
+/// (Le pont OBS / Streamlabs et le chat Twitch relisent les réglages dans le moteur : ils ne sont
+/// jamais appelés pendant qu'il est verrouillé.)
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// Port ou accès réseau changés : le serveur redémarre (après le départ de la réponse HTTP).
     RestartServer,
     /// Adresse ou mode de connexion de la Stats API changés.
     ConfigureStatsApi(StatsApiOpts),
+    /// Réglages du logiciel de stream changés : (re)connexion ou arrêt.
+    ObsApply,
+    /// Action du logiciel de stream liée à un événement (`win`, `overtime`…).
+    ObsTrigger(String),
+    /// Chat Twitch activé / désactivé.
+    ChatConfigure,
 }
 
 /// Une ligne du journal de l'application.
@@ -127,6 +144,15 @@ pub struct Core {
     pub server: ServerInfo,
     /// Adresses IPv4 du PC sur le réseau local (rafraîchies au démarrage du serveur).
     pub lan_addresses: Vec<String>,
+    /// Thèmes des overlays (intégrés et installés).
+    pub themes: Arc<ThemeManager>,
+    pub(crate) themes_rx: Option<UnboundedReceiver<ThemeEvent>>,
+    /// Logos et photos du mode caster.
+    pub caster_assets: CasterAssets,
+    /// Dernier état connu du logiciel de stream et du chat Twitch (copiés à chaque changement : le
+    /// moteur ne les interroge jamais lui-même, voir [`Effect`]).
+    pub obs_status: Value,
+    pub chat_status: Value,
     clock: Clock,
     wake: Arc<Notify>,
     stats_cache: OnceCell<Stats>,
@@ -160,6 +186,10 @@ impl Core {
         crate::i18n::set_lang(store.settings().str_at("language"));
         let mmr = MmrTracker::new(&mut store);
         let text = TextExporter::new(cfg.data_dir.join("texte"));
+        let (themes, themes_rx) = ThemeManager::new(cfg.web_dir.join("themes"), cfg.data_dir.join("themes"));
+        let caster_assets = CasterAssets::new(cfg.data_dir.join("caster"));
+        let software = if store.settings().str_at("obs.software") == "streamlabs" { "streamlabs" } else { "obs" };
+        let obs_status = json!({ "state": "off", "error": "", "software": software, "name": if software == "streamlabs" { "Streamlabs" } else { "OBS" }, "version": "" });
         Core {
             version: cfg.version,
             sounds_dir: cfg.data_dir.join("sounds"),
@@ -183,6 +213,11 @@ impl Core {
             hub,
             server: ServerInfo::default(),
             lan_addresses: Vec::new(),
+            themes: Arc::new(themes),
+            themes_rx: Some(themes_rx),
+            caster_assets,
+            obs_status,
+            chat_status: Value::Null,
             clock: cfg.clock,
             wake,
             stats_cache: OnceCell::new(),
@@ -678,8 +713,10 @@ impl Core {
         Some(alert)
     }
 
-    /// Action du logiciel de stream liée à une alerte (OBS / Streamlabs, branchée avec les intégrations).
-    pub(crate) fn obs_trigger(&mut self, _ty: &str) {}
+    /// Action du logiciel de stream liée à une alerte (OBS / Streamlabs), faite une fois le moteur rendu.
+    pub(crate) fn obs_trigger(&mut self, ty: &str) {
+        self.effects.push(Effect::ObsTrigger(ty.to_owned()));
+    }
 
     // ---------------------------------------------------------------- bilan, textes
 

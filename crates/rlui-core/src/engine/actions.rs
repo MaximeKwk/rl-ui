@@ -240,11 +240,15 @@ impl Core {
         s
     }
 
-    /// Réglages du logiciel de stream changés (branché avec les intégrations).
-    fn obs_apply(&mut self) {}
+    /// Réglages du logiciel de stream changés : (re)connexion une fois le moteur rendu.
+    fn obs_apply(&mut self) {
+        self.effects.push(Effect::ObsApply);
+    }
 
-    /// Chat Twitch activé / désactivé (branché avec les intégrations).
-    fn chat_enabled_changed(&mut self) {}
+    /// Chat Twitch activé / désactivé.
+    fn chat_enabled_changed(&mut self) {
+        self.effects.push(Effect::ChatConfigure);
+    }
 
     // ---------------------------------------------------------------- mode caster
 
@@ -302,8 +306,10 @@ impl Core {
         json!({ "ok": true, "series": self.caster_state()["series"] })
     }
 
-    /// Échange les logos des deux équipes (branché avec les images du mode caster).
-    fn caster_swap_logos(&mut self) {}
+    /// Échange les logos des deux équipes.
+    fn caster_swap_logos(&mut self) {
+        self.caster_assets.swap_logos();
+    }
 
     // ---------------------------------------------------------------- diagnostic
 
@@ -450,10 +456,15 @@ impl Core {
     }
 
     /// `/api/open` : un dossier de l'app ou une adresse autorisée (jamais une adresse quelconque).
-    pub fn open(&self, target: &Value, url: &Value) -> bool {
+    /// `market_ok` : l'adresse est une page que le site de la galerie donne à ouvrir (son accueil,
+    /// la page d'un thème, celle pour publier), vu par [`crate::market::Market::can_open`].
+    pub fn open(&self, target: &Value, url: &Value, market_ok: bool) -> bool {
         let Some(target) = target.as_str() else { return false };
-        if target.starts_with("theme:") {
-            return false; // (dossier d'un thème : branché avec les thèmes)
+        if let Some(id) = target.strip_prefix("theme:") {
+            return match self.themes.get(id) {
+                Some(t) if !t.builtin => self.hooks.open_path.as_ref().is_some_and(|h| h(&t.dir)),
+                _ => false,
+            };
         }
         if let Some(dir) = self.open_dir(target) {
             let _ = std::fs::create_dir_all(&dir);
@@ -461,7 +472,7 @@ impl Core {
         }
         if target == "url"
             && let Some(url) = url.as_str()
-            && url_allowed(url, self.donate_url())
+            && (url_allowed(url, self.donate_url()) || (url.starts_with("https://") && market_ok))
             && let Some(h) = &self.hooks.open_external
         {
             h(url);
