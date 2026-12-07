@@ -667,6 +667,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn integres_ne_touchent_ni_au_boost_ni_a_root() {
+        let comments = regex_lite::Regex::new(r"/\*[\s\S]*?\*/").unwrap();
+        let boost = regex_lite::Regex::new(r"\.boost|\.bfill|\.brow|\.bst|\.bguide|\.ov-caster").unwrap();
+        let page = regex_lite::Regex::new(r"(?m)(^|[},\s]):root|(^|[},])\s*(html|body)\s*[{,]").unwrap();
+        for id in ["signature", "epure", "contraste"] {
+            let css = std::fs::read_to_string(builtin().join(id).join("theme.css")).unwrap();
+            let css = comments.replace_all(&css, "");
+            assert!(!boost.is_match(&css), "{id} : Boost et caster gardent leur habillage");
+            assert!(!page.is_match(&css), "{id} : aucune variable posée sur la page entière");
+        }
+    }
+
+    #[test]
     fn personnaliser_exporter_reinstaller() {
         let (tm, _t) = manager();
         let (id, _) = tm.duplicate("modele", Some("Ma DA")).unwrap();
