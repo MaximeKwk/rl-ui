@@ -54,6 +54,16 @@ pub fn register(key: &str, exe: &str, replace: bool) -> std::io::Result<Registra
     Ok(Registration::Written)
 }
 
+/// Retire l'inscription du protocole sous `key`, seulement si elle pointe vers `exe` (désinstallation de la v3 :
+/// celle de la v2 n'est jamais touchée). Rend vrai si elle a été retirée.
+#[cfg(windows)]
+pub fn unregister(key: &str, exe: &str) -> std::io::Result<bool> {
+    match registered_command(key)? {
+        Some(c) if c.eq_ignore_ascii_case(&open_command(exe)) => super::reg::delete_tree(key).map(|_| true),
+        _ => Ok(false),
+    }
+}
+
 /// Commande actuellement inscrite pour le protocole sous `key`, s'il y en a une.
 #[cfg(windows)]
 pub fn registered_command(key: &str) -> std::io::Result<Option<String>> {
@@ -115,5 +125,10 @@ mod tests {
         assert_eq!(registered_command(&key).unwrap().as_deref(), Some(v2));
         assert_eq!(register(&key, "C:\\v3\\RL-UI.exe", true).unwrap(), Registration::Written);
         assert_eq!(registered_command(&key).unwrap().as_deref(), Some("\"C:\\v3\\RL-UI.exe\" \"%1\""));
+        // désinscription : seulement la nôtre
+        assert!(!unregister(&key, "C:\\v2\\RL-UI.exe").unwrap());
+        assert!(unregister(&key, "C:\\v3\\RL-UI.exe").unwrap());
+        assert_eq!(reg::get(&key, "").unwrap(), None);
+        assert!(!unregister(&key, "C:\\v3\\RL-UI.exe").unwrap());
     }
 }

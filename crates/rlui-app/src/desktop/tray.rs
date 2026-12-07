@@ -139,8 +139,8 @@ pub fn decode_png(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let px = (info.width * info.height) as usize;
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
-        png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Rgb => buf.as_chunks::<3>().0.iter().flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::GrayscaleAlpha => buf.as_chunks::<2>().0.iter().flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
         png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         png::ColorType::Indexed => return None,
     };
@@ -166,7 +166,7 @@ pub fn halve(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32, u32) {
             }
             let a = acc[3];
             for c in acc.iter().take(3) {
-                out.push(if a == 0 { 0 } else { (c / a) as u8 });
+                out.push(c.checked_div(a).unwrap_or(0) as u8);
             }
             out.push((a / 4) as u8);
         }
@@ -311,7 +311,7 @@ mod tests {
         assert_eq!((w, h, rgba.len()), (64, 64, 64 * 64 * 4));
         let (small, sw, sh) = halve(&rgba, w, h);
         assert_eq!((sw, sh, small.len()), (32, 32, 32 * 32 * 4));
-        assert!(small.chunks_exact(4).any(|p| p[3] > 200), "icône visible");
+        assert!(small.as_chunks::<4>().0.iter().any(|p| p[3] > 200), "icône visible");
         let (_, w, h) = decode_png(APP_ICON_PNG).unwrap();
         assert_eq!((w, h), (256, 256));
         assert!(decode_png(b"pas un png").is_none());

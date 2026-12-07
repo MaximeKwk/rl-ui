@@ -8,3 +8,4 @@ pub mod links;
 mod reg;
 pub mod single_instance;
 pub mod tray;
+pub mod updater;
