@@ -514,6 +514,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn overlay_en_jeu_allume_apres_la_3_0_0_puis_choix_garde() {
+        let d = TmpDir::new();
+        std::fs::write(d.0.join("data.json"), r#"{"version":1,"settings":{"ingame":{"enabled":false,"counter":true},"app":{"onboarded":true}}}"#).unwrap();
+        let mut st = Store::open(&d.0, Vault::none());
+        assert_eq!(st.settings()["ingame"]["enabled"], true);
+        // éteint ensuite : ce choix est enregistré avec l'indicateur, et gardé à la relecture
+        st.patch_settings(&json!({ "ingame": { "enabled": false } }));
+        st.flush();
+        let again = Store::open(&d.0, Vault::none());
+        assert_eq!(again.settings()["ingame"]["enabled"], false);
+        assert_eq!(again.settings()["app"]["ingameIntro"], true);
+        assert_eq!(again.settings()["app"]["onboarded"], true);
+    }
+
+    #[test]
     fn copie_de_secours_si_le_fichier_est_abime() {
         let d = TmpDir::new();
         let mut st = Store::open(&d.0, Vault::none());

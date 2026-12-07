@@ -92,8 +92,8 @@ pub fn default_settings() -> Value {
             "undo": "Ctrl+Alt+Shift+Backspace",
             "ingame": "Ctrl+Alt+Shift+O"
         },
-        // theme : system | light | dark
-        "app": { "minimizeToTray": true, "startWithWindows": false, "startMinimized": false, "trayHintShown": false, "autoUpdate": true, "onboarded": false, "theme": "system" },
+        // theme : system | light | dark ; ingameIntro : l'overlay en jeu a déjà été allumé une fois (voir migrate_defaults)
+        "app": { "minimizeToTray": true, "startWithWindows": false, "startMinimized": false, "trayHintShown": false, "autoUpdate": true, "onboarded": false, "theme": "system", "ingameIntro": false },
         "chat": {
             "enabled": true,
             "cooldown": 10,
@@ -124,7 +124,7 @@ pub fn default_settings() -> Value {
         },
         // v3 : overlay dessiné par-dessus Rocket League (fenêtre transparente qui laisse passer les clics)
         "ingame": {
-            "enabled": false,
+            "enabled": true,
             "counter": true,
             "caster": true,
             // boost (collé à la jauge de boost) | horizontal | vertical
@@ -225,6 +225,12 @@ pub fn migrate_defaults(s: &mut Value) {
     if s["mmr"]["defaultDelta"].as_f64() == Some(12.0) {
         set(s, "mmr", "defaultDelta", json!(10));
     }
+    // 3.0.0 laissait l'overlay en jeu éteint, même après la mise à jour depuis la v2 : il est allumé une fois pour
+    // tout le monde (ingameIntro part sur le disque avec le prochain enregistrement), puis le choix de chacun est gardé
+    if s["app"]["ingameIntro"] != Value::Bool(true) {
+        set(s, "ingame", "enabled", json!(true));
+        set(s, "app", "ingameIntro", json!(true));
+    }
 }
 
 #[cfg(test)]
@@ -284,11 +290,37 @@ mod tests {
         assert_eq!(s["text"]["template"], "");
     }
 
+    /// Réglages relus : valeurs par défaut + ce qui est sur le disque, puis mise à jour (comme `Store::load`).
+    fn loaded(disk: Value) -> Value {
+        let mut s = default_settings();
+        deep_merge(&mut s, &disk, false);
+        migrate_defaults(&mut s);
+        s
+    }
+
+    #[test]
+    fn overlay_en_jeu_allume_une_fois() {
+        // réglages écrits par la 3.0.0 (overlay éteint par défaut) ou repris de la v2 (pas de section ingame)
+        for disk in [json!({ "ingame": { "enabled": false, "counterLayout": "horizontal" }, "app": { "onboarded": true } }), json!({ "app": { "onboarded": true } })] {
+            let s = loaded(disk);
+            assert_eq!(s["ingame"]["enabled"], true);
+            assert_eq!(s["app"]["ingameIntro"], true);
+            assert_eq!(s["app"]["onboarded"], true);
+        }
+        assert_eq!(loaded(json!({ "ingame": { "enabled": false, "counterLayout": "horizontal" } }))["ingame"]["counterLayout"], "horizontal", "le reste est gardé");
+        // éteint ensuite par l'utilisateur : son choix est gardé
+        let off = loaded(json!({ "ingame": { "enabled": false }, "app": { "ingameIntro": true } }));
+        assert_eq!(off["ingame"]["enabled"], false);
+        // installation neuve
+        assert_eq!(loaded(json!({}))["ingame"]["enabled"], true);
+    }
+
     #[test]
     fn valeurs_par_defaut_v3() {
         let s = default_settings();
         assert_eq!(s["apiKey"].as_str().unwrap().len(), 12);
         assert_eq!(s["hotkeys"]["ingame"], "Ctrl+Alt+Shift+O");
+        assert_eq!(s["ingame"]["enabled"], true, "overlay en jeu allumé dès l'installation");
         assert_eq!(s["ingame"]["counterLayout"], "boost");
         assert_eq!(s["obs"]["actions"]["streak"]["duration"], 8);
         assert_eq!(s["alerts"]["duration"]["ot_loss"], 4.5);

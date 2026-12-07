@@ -54,8 +54,8 @@ the same overlays and your same data, for a fraction of the weight.
 - **In-game overlay**: your counter (next to the boost gauge, horizontal or vertical, in the corner and at the size you
   choose) and, when you spectate, the caster view, drawn **on top of Rocket League** on your own screen, not only on
   stream. Clicks go through it and the game keeps the focus. The game must be in *Borderless* mode (*Settings → Video →
-  Display mode*): in exclusive fullscreen, RL-UI tells you instead of touching the game. Settings in the **In game**
-  page, show or hide it with `Ctrl+Alt+Shift+O`.
+  Display mode*): in exclusive fullscreen, RL-UI tells you instead of touching the game. On from the start; settings in
+  the **In game** page, show or hide it with `Ctrl+Alt+Shift+O`.
 - **Installed or portable**: a 5 MB installer that keeps RL-UI up to date, or a single file to keep wherever you like.
 - **Your data stays**: the matches, settings, themes and connections of version 2 are picked up as they are
   (`%APPDATA%\RL-UI`). Version 2 updates itself to version 3 (or run the installer): same folder, same shortcuts, same

@@ -469,8 +469,9 @@ mod tests {
         let st = state(true);
         let on = settings(json!({ "enabled": true }));
         let b = WindowMode::Borderless;
-        // désactivé par défaut
-        assert_eq!(run(&settings(json!({})), &st, None, game(), b).0, IngameStatus::Hidden(HiddenReason::Disabled));
+        // éteint (page En jeu ou Ctrl+Alt+Shift+O) ; allumé par défaut depuis la 3.0.1
+        assert_eq!(run(&settings(json!({ "enabled": false })), &st, None, game(), b).0, IngameStatus::Hidden(HiddenReason::Disabled));
+        assert!(run(&settings(json!({})), &st, None, game(), b).0.is_shown());
         assert_eq!(run(&on, &st, None, watch::GameWindow::default(), b).0, IngameStatus::Hidden(HiddenReason::GameNotRunning));
         assert_eq!(run(&on, &st, None, game(), WindowMode::Fullscreen).0, IngameStatus::Hidden(HiddenReason::ExclusiveFullscreen));
         assert_eq!(run(&on, &st, None, watch::GameWindow { minimized: true, ..game() }, b).0, IngameStatus::Hidden(HiddenReason::Minimized));

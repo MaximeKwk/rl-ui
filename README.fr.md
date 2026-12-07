@@ -54,8 +54,8 @@ les mêmes overlays et tes mêmes données, pour une fraction du poids.
 - **Overlay en jeu** : ton compteur (collé à la jauge de boost, horizontal ou vertical, dans le coin et à la taille de ton
   choix) et, quand tu es spectateur, la vue caster, affichés **par-dessus Rocket League** sur ton propre écran, pas
   seulement sur le stream. Les clics passent au travers et le jeu garde le focus. Le jeu doit être en mode *Sans bordure*
-  (*Réglages → Vidéo → Mode d'affichage*) : en plein écran exclusif, RL-UI te prévient au lieu de toucher au jeu. Réglages
-  dans la page **En jeu**, affichage ou masquage avec `Ctrl+Alt+Shift+O`.
+  (*Réglages → Vidéo → Mode d'affichage*) : en plein écran exclusif, RL-UI te prévient au lieu de toucher au jeu. Allumé
+  d'office ; réglages dans la page **En jeu**, affichage ou masquage avec `Ctrl+Alt+Shift+O`.
 - **Installée ou portable** : un installeur de 5 Mo qui tient RL-UI à jour, ou un seul fichier à ranger où tu veux.
 - **Tes données restent** : les parties, réglages, thèmes et connexions de la version 2 sont repris tels quels
   (`%APPDATA%\RL-UI`). La version 2 se met à jour toute seule vers la version 3 (ou lance l'installeur) : même dossier,

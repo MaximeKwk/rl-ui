@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1
+
+- **In-game overlay on from the start**: version 3.0.0 left it off, even after updating from version 2, so it only showed up after a trip to the **In game** page. It is now turned on once for everyone, new installs and updates alike: your counter appears next to the boost gauge in your next match. Turn it off in the **In game** page or with `Ctrl+Alt+Shift+O`, and it stays off.
+
 ## 3.0.0
 
 RL-UI 3 — rewritten in Rust, with an in-game overlay.

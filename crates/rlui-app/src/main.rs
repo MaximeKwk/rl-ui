@@ -4,7 +4,8 @@
 //! Variables (développement et tests) : RLUI_DATA (dossier des données), RLUI_DOCS (dossier Documents),
 //! RLUI_LOG (Launch.log), RLUI_WEB (pages web, sinon celles embarquées), RLUI_PAGE (page ouverte au démarrage),
 //! RLUI_SIZE (`1280x800`), RLUI_SHOTS (dossier : capture chaque page puis quitte, sans zone de notification,
-//! raccourcis ni overlay en jeu), RLUI_GAME_EXE (fenêtre suivie par l'overlay en jeu à la place de RocketLeague.exe).
+//! raccourcis ni overlay en jeu), RLUI_GAME_EXE (fenêtre suivie par l'overlay en jeu à la place de RocketLeague.exe ;
+//! avec RLUI_DATA, l'overlay en jeu ne suit que cette fenêtre, jamais le vrai jeu).
 //!
 //! Avec RLUI_DATA, l'instance unique est séparée de celle de la vraie application, le dossier local (pages extraites,
 //! mises à jour) est `RLUI_DATA\local` et rien n'est écrit dans le registre (démarrage avec Windows, liens `rlui://`).
@@ -220,7 +221,8 @@ fn main() -> eframe::Result {
                 let notify = waker(&ctx_cell, &ui_sig.wake);
                 let tray = tray::Tray::new(tray::TRAY_ICON_PNG, waker(&ctx_cell, &ui_sig.wake)).map_err(|e| eprintln!("Zone de notification : {e}")).ok();
                 let hotkeys = Hotkeys::new(waker(&ctx_cell, &ui_sig.wake)).map_err(|e| eprintln!("Raccourcis globaux : {e}")).ok();
-                let game = std::env::var("RLUI_GAME_EXE").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "RocketLeague.exe".into());
+                // avec des données de test, jamais par-dessus le vrai jeu : seulement la fenêtre de RLUI_GAME_EXE, sinon aucune
+                let game = std::env::var("RLUI_GAME_EXE").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| if test_data { String::new() } else { "RocketLeague.exe".into() });
                 Desk { primary, tray, hotkeys, watch: watch::start(&game, notify), registry, exe: exe_s }
             });
             let extras = ui::Extras {
