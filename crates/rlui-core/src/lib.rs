@@ -27,6 +27,7 @@ pub mod theme_format;
 pub mod theme_starters;
 pub mod themes;
 pub mod tracker;
+pub mod twitch;
 pub mod util;
 pub mod vault;
 pub mod zip;
