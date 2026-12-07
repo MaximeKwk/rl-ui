@@ -126,10 +126,7 @@ pub fn caster_layout(area: Rect, scale: f32, rows: usize) -> CasterGeom {
     let bug = Rect::from_center_size(pos2(c.x, area.top() + 16.0 * k + BUG.y * k / 2.0), BUG * k);
     let h = BOOST_ROW.y * k * rows.max(1) as f32;
     let top = area.top() + area.height() * 0.30;
-    let boosts = [
-        Rect::from_min_size(pos2(area.left() + m, top), vec2(BOOST_ROW.x * k, h)),
-        Rect::from_min_size(pos2(area.right() - m - BOOST_ROW.x * k, top), vec2(BOOST_ROW.x * k, h)),
-    ];
+    let boosts = [Rect::from_min_size(pos2(area.left() + m, top), vec2(BOOST_ROW.x * k, h)), Rect::from_min_size(pos2(area.right() - m - BOOST_ROW.x * k, top), vec2(BOOST_ROW.x * k, h))];
     let target = Rect::from_min_size(pos2(area.left() + m, area.bottom() - m - TARGET.y * k), TARGET * k);
     let goal = Rect::from_center_size(pos2(c.x, area.top() + area.height() * 0.70), GOAL * k);
     CasterGeom { k, bug, boosts, target, goal }

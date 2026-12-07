@@ -24,10 +24,7 @@ fn me() -> Account {
 fn core_in(dir: &Path, clock: &Arc<AtomicI64>, alerts: &Arc<StdMutex<Vec<String>>>) -> Core {
     let c = clock.clone();
     let a = alerts.clone();
-    let hooks = Hooks {
-        on_alert: Some(Arc::new(move |v: &Value| a.lock().unwrap().push(v.str_at("type").to_owned()))),
-        ..Hooks::default()
-    };
+    let hooks = Hooks { on_alert: Some(Arc::new(move |v: &Value| a.lock().unwrap().push(v.str_at("type").to_owned()))), ..Hooks::default() };
     let cfg = CoreConfig {
         data_dir: dir.to_path_buf(),
         documents_dir: dir.to_path_buf(),

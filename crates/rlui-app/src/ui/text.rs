@@ -21,12 +21,7 @@ pub fn plain(s: &str) -> String {
         }
         out.push(c);
     }
-    out.replace("&nbsp;", "\u{a0}")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&amp;", "&")
+    out.replace("&nbsp;", "\u{a0}").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
 }
 
 pub fn t(key: &str) -> String {
@@ -85,10 +80,7 @@ pub fn n(key: &str) -> &str {
         "ig.stNoGame" => ("Waiting for Rocket League", "En attente de Rocket League"),
         "ig.stShown" => ("Shown over the game", "Affiché par-dessus le jeu"),
         "ig.stHidden" => ("Hidden (game in the background or minimized)", "Masqué (jeu en arrière-plan ou réduit)"),
-        "ig.stNothing" => (
-            "On, nothing to show right now (the boost counter appears during a match)",
-            "Activé, rien à afficher pour l'instant (le compteur « boost » apparaît pendant une partie)",
-        ),
+        "ig.stNothing" => ("On, nothing to show right now (the boost counter appears during a match)", "Activé, rien à afficher pour l'instant (le compteur « boost » apparaît pendant une partie)"),
         "ig.fullscreen" => ("Rocket League is in exclusive fullscreen", "Rocket League est en plein écran exclusif"),
         "ig.logFullscreen" => (
             "In-game overlay: Rocket League is in exclusive fullscreen, nothing can be drawn over it. Switch to Borderless (Settings → Video → Display mode).",
@@ -117,10 +109,9 @@ pub fn n(key: &str) -> &str {
         "loading" => ("Loading…", "Chargement…"),
         "editor" => ("Theme editor", "Éditeur de thèmes"),
         "webDash" => ("Web dashboard", "Tableau de bord web"),
-        "shareWeb" => (
-            "The image to share is made in the web dashboard: Statistics → Sessions → Share.",
-            "L'image à partager se fait dans le tableau de bord web : Statistiques → Sessions → Partager.",
-        ),
+        "shareWeb" => {
+            ("The image to share is made in the web dashboard: Statistics → Sessions → Share.", "L'image à partager se fait dans le tableau de bord web : Statistiques → Sessions → Partager.")
+        }
         "more" => ("Show more", "Afficher plus"),
         _ => (key, key),
     };

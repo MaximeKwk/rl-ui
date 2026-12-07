@@ -47,13 +47,7 @@ impl App {
         w::tabs(
             ui,
             &mut tab,
-            &[
-                (Tab::Counter, tx!("h.ov.tabCounter")),
-                (Tab::Alerts, tx!("h.ov.tabAlerts")),
-                (Tab::More, tx!("h.ov.tabMore")),
-                (Tab::Themes, tx!("h.th.title")),
-                (Tab::Market, tx!("h.mk.tab")),
-            ],
+            &[(Tab::Counter, tx!("h.ov.tabCounter")), (Tab::Alerts, tx!("h.ov.tabAlerts")), (Tab::More, tx!("h.ov.tabMore")), (Tab::Themes, tx!("h.th.title")), (Tab::Market, tx!("h.mk.tab"))],
         );
         self.ov.tab = tab;
         ui.add_space(8.0);
@@ -212,7 +206,9 @@ impl App {
                 if self.s_bool("overlay.showOt") {
                     parts.push((format!("OT {}-{}", s["otWins"].as_i64().unwrap_or(0), s["otLosses"].as_i64().unwrap_or(0)), co));
                 }
-                if self.s_bool("overlay.showMmr") && let Some(d) = s["mmr"]["primary"]["delta"].as_f64() {
+                if self.s_bool("overlay.showMmr")
+                    && let Some(d) = s["mmr"]["primary"]["delta"].as_f64()
+                {
                     let d = d.round() as i64;
                     parts.push((format!("{}{d} MMR", if d > 0 { "+" } else { "" }), dim));
                 }
@@ -491,13 +487,7 @@ impl App {
                     app.sw(ui, "alerts.sound", &tx!("h.al.sound"), None);
                     app.slider_row(ui, "alerts.volume", "Volume", None, 0.0..=1.0, 0.05, |v| format!("{:.0} %", v * 100.0));
                     if !alert_comp {
-                        app.combo_row(
-                            ui,
-                            "alerts.position",
-                            "Position",
-                            None,
-                            &[("center".into(), tx!("h.al.center")), ("top".into(), tx!("h.al.top")), ("bottom".into(), tx!("h.al.bottom"))],
-                        );
+                        app.combo_row(ui, "alerts.position", "Position", None, &[("center".into(), tx!("h.al.center")), ("top".into(), tx!("h.al.top")), ("bottom".into(), tx!("h.al.bottom"))]);
                         app.slider_row(ui, "alerts.scale", &tx!("h.size"), None, 0.4..=1.6, 0.05, |v| format!("{:.0} %", v * 100.0));
                     }
                     app.milestones_row(ui);
@@ -531,16 +521,9 @@ impl App {
         let cur: Vec<String> = self.s(path).as_array().map(|a| a.iter().map(rlui_core::util::js_string).collect()).unwrap_or_default();
         let shown = cur.join(", ");
         let mut buf = self.bufs.get(path).cloned().unwrap_or_else(|| shown.clone());
-        let resp = w::setting_row(ui, &tx!("h.al.milestones"), None, 170.0, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut buf).hint_text("3, 5, 10").desired_width(160.0).margin(vec2(8.0, 5.0)))
-        });
+        let resp = w::setting_row(ui, &tx!("h.al.milestones"), None, 170.0, |ui| ui.add(egui::TextEdit::singleline(&mut buf).hint_text("3, 5, 10").desired_width(160.0).margin(vec2(8.0, 5.0))));
         if resp.lost_focus() {
-            let list: Vec<Value> = buf
-                .split([',', ';', ' '])
-                .filter_map(|s| s.trim().parse::<f64>().ok())
-                .filter(|n| *n > 0.0)
-                .map(rlui_core::util::num_value)
-                .collect();
+            let list: Vec<Value> = buf.split([',', ';', ' ']).filter_map(|s| s.trim().parse::<f64>().ok()).filter(|n| *n > 0.0).map(rlui_core::util::num_value).collect();
             if buf != shown {
                 self.set(path, Value::Array(list));
             }
@@ -952,11 +935,7 @@ fn theme_tile(ui: &mut Ui, t: &Value, on: bool) -> Option<&'static str> {
 
 /// « Glisse un fichier … sur la fenêtre ».
 pub(super) fn drop_hint(kinds: &str) -> String {
-    if text::fr() {
-        format!("Glisse le fichier ({kinds}) sur la fenêtre de RL-UI.")
-    } else {
-        format!("Drop the file ({kinds}) onto the RL-UI window.")
-    }
+    if text::fr() { format!("Glisse le fichier ({kinds}) sur la fenêtre de RL-UI.") } else { format!("Drop the file ({kinds}) onto the RL-UI window.") }
 }
 
 /// Encodage d'un composant d'URL.

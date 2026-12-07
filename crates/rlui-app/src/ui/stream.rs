@@ -94,8 +94,7 @@ impl App {
             });
             ui.add_space(4.0);
             self.text_row(ui, "obs.host", &tx!("h.obs.host"), None, "127.0.0.1");
-            let (port, secret, secret_label) =
-                if software == "obs" { ("obs.port", "obs.password", tx!("h.obs.password")) } else { ("obs.slPort", "obs.slToken", tx!("h.obs.token")) };
+            let (port, secret, secret_label) = if software == "obs" { ("obs.port", "obs.password", tx!("h.obs.password")) } else { ("obs.slPort", "obs.slToken", tx!("h.obs.token")) };
             self.int_row(ui, port, "Port", None, 1.0, 65535.0);
             w::setting_row(ui, &secret_label, None, 270.0, |ui| self.text_input(ui, secret, "", 260.0, true));
         });
@@ -424,4 +423,3 @@ impl App {
         None
     }
 }
-

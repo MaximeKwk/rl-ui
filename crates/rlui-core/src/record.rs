@@ -175,9 +175,30 @@ pub struct MatchRecord {
 }
 
 const KNOWN: &[&str] = &[
-    "id", "startedAt", "endedAt", "durationSec", "result", "overtime", "otSeconds", "abandon", "reason", "myTeam", "scoreFor",
-    "scoreAgainst", "playlistId", "playlistName", "category", "ranked", "arena", "identity", "me", "mvp", "players", "sessionId",
-    "mmr", "manual",
+    "id",
+    "startedAt",
+    "endedAt",
+    "durationSec",
+    "result",
+    "overtime",
+    "otSeconds",
+    "abandon",
+    "reason",
+    "myTeam",
+    "scoreFor",
+    "scoreAgainst",
+    "playlistId",
+    "playlistName",
+    "category",
+    "ranked",
+    "arena",
+    "identity",
+    "me",
+    "mvp",
+    "players",
+    "sessionId",
+    "mmr",
+    "manual",
 ];
 
 impl MatchRecord {

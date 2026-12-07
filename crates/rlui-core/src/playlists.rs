@@ -86,13 +86,7 @@ pub struct PlaylistInfo {
 /// `online` = la partie a un MatchGuid (en ligne / LAN).
 pub fn describe(id: Option<i64>, online: bool) -> PlaylistInfo {
     let Some(n) = id else {
-        return PlaylistInfo {
-            id: None,
-            name: tr!(if online { "s.pl.online" } else { "s.pl.offline" }),
-            short: String::new(),
-            cat: if online { "unknown" } else { "offline" },
-            ranked: false,
-        };
+        return PlaylistInfo { id: None, name: tr!(if online { "s.pl.online" } else { "s.pl.offline" }), short: String::new(), cat: if online { "unknown" } else { "offline" }, ranked: false };
     };
     match find(n) {
         Some(p) => PlaylistInfo { id: Some(n), name: pick(&p.name).into(), short: pick(&p.short).into(), cat: p.cat, ranked: p.cat == "ranked" },

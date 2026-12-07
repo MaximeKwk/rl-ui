@@ -2,9 +2,7 @@
 //! réglages des widgets egui.
 
 use eframe::egui::epaint::text::{FontTweak, VariationCoords};
-use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, TextStyle, Theme, Visuals, vec2,
-};
+use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, TextStyle, Theme, Visuals, vec2};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -139,9 +137,7 @@ pub fn family(name: &str) -> FontFamily {
 /// Polices variables : une face par graisse (axe `wght`), suivies des polices d'egui en secours (symboles, émojis).
 pub fn install_fonts(ctx: &egui::Context) {
     let mut f = FontDefinitions::default();
-    let face = |bytes: &'static [u8], w: f32| {
-        Arc::new(FontData::from_static(bytes).tweak(FontTweak { coords: VariationCoords::new([(b"wght", w)]), ..FontTweak::default() }))
-    };
+    let face = |bytes: &'static [u8], w: f32| Arc::new(FontData::from_static(bytes).tweak(FontTweak { coords: VariationCoords::new([(b"wght", w)]), ..FontTweak::default() }));
     for (w, tag) in [(400.0, "400"), (600.0, "600"), (700.0, "700")] {
         f.font_data.insert(format!("onest-{tag}"), face(ONEST, w));
         f.font_data.insert(format!("onest-ext-{tag}"), face(ONEST_EXT, w));

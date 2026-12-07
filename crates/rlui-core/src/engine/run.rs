@@ -100,16 +100,7 @@ impl Engine {
     pub fn new(cfg: EngineConfig) -> Engine {
         let log_path = cfg.log_path.unwrap_or_else(|| rl_log_watcher::default_log_path(&cfg.documents_dir));
         let store = Store::open(&cfg.data_dir, cfg.vault);
-        let core = CoreConfig {
-            data_dir: cfg.data_dir,
-            documents_dir: cfg.documents_dir,
-            web_dir: cfg.web_dir,
-            log_path,
-            version: cfg.version,
-            store,
-            hooks: cfg.hooks,
-            clock: Arc::new(now_ms),
-        };
+        let core = CoreConfig { data_dir: cfg.data_dir, documents_dir: cfg.documents_dir, web_dir: cfg.web_dir, log_path, version: cfg.version, store, hooks: cfg.hooks, clock: Arc::new(now_ms) };
         Engine::from_core(core)
     }
 

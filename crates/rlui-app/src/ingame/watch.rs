@@ -71,19 +71,19 @@ fn publish(next: GameWindow) {
 
 #[cfg(windows)]
 mod imp {
-    use super::{publish, GameWindow, SHARED};
+    use super::{GameWindow, SHARED, publish};
     use std::cell::Cell;
-    use windows::core::PWSTR;
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
-    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
-    use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, EnumWindows, GWL_EXSTYLE, GetClientRect, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic,
-        IsWindow, IsWindowVisible, SetTimer, TranslateMessage, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND,
-        EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GW_OWNER, MSG, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WM_TIMER, WS_EX_TOOLWINDOW,
+        DispatchMessageW, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GW_OWNER, GWL_EXSTYLE,
+        GetClientRect, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, MSG, OBJID_WINDOW, SetTimer, TranslateMessage,
+        WINEVENT_OUTOFCONTEXT, WM_TIMER, WS_EX_TOOLWINDOW,
     };
+    use windows::core::PWSTR;
 
     thread_local! {
         static GAME: Cell<isize> = const { Cell::new(0) };

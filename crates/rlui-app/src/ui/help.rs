@@ -76,13 +76,7 @@ impl App {
                     for (title, body, go) in row {
                         let (rect, resp) = ui.allocate_exact_size(vec2(cw, 74.0), Sense::click());
                         let hov = resp.hovered();
-                        ui.painter().rect(
-                            rect,
-                            CornerRadius::same(12),
-                            if hov { p.raised2 } else { p.raised },
-                            Stroke::new(1.0, if hov { p.accent } else { p.line }),
-                            egui::StrokeKind::Inside,
-                        );
+                        ui.painter().rect(rect, CornerRadius::same(12), if hov { p.raised2 } else { p.raised }, Stroke::new(1.0, if hov { p.accent } else { p.line }), egui::StrokeKind::Inside);
                         let inner = rect.shrink2(vec2(14.0, 11.0));
                         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
                         child.spacing_mut().item_spacing.y = 3.0;

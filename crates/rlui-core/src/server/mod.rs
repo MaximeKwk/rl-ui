@@ -23,7 +23,8 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 /// Pages d'overlay : un thème ne peut charger que des fichiers locaux (pas de pistage, pas de script externe).
-pub const OVERLAY_CSP: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:";
+pub const OVERLAY_CSP: &str =
+    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:";
 /// Fichiers des thèmes : jamais exécutables, aucune ressource externe.
 const THEME_FILE_CSP: &str = "default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self'; sandbox";
 /// Images du mode caster (logos, photos) : jamais exécutables.
@@ -644,7 +645,13 @@ fn number_or(v: Option<&Value>, def: f64) -> f64 {
 
 /// Nombre d'éléments gardés par `slice(-limit)` (négatif : la v2 en retirait au début ; ici aucun).
 fn to_limit(n: f64) -> usize {
-    if n.is_finite() && n > 0.0 { n as usize } else if n == f64::INFINITY { usize::MAX } else { 0 }
+    if n.is_finite() && n > 0.0 {
+        n as usize
+    } else if n == f64::INFINITY {
+        usize::MAX
+    } else {
+        0
+    }
 }
 
 #[cfg(test)]

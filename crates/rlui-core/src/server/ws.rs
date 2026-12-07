@@ -86,10 +86,7 @@ where
     let (tx, mut rx) = mpsc::unbounded_channel::<Arc<str>>();
     // Inscription sous le verrou du cœur : aucune diffusion ne peut passer avant les messages d'ouverture.
     let id = engine.with(|c| {
-        let mut initial: Vec<Arc<str>> = vec![
-            json!({ "type": "state", "state": c.public_state() }).to_string().into(),
-            json!({ "type": "config", "config": c.overlay_config() }).to_string().into(),
-        ];
+        let mut initial: Vec<Arc<str>> = vec![json!({ "type": "state", "state": c.public_state() }).to_string().into(), json!({ "type": "config", "config": c.overlay_config() }).to_string().into()];
         if dashboard {
             initial.push(json!({ "type": "dashboard", "data": c.dashboard_state() }).to_string().into());
         }

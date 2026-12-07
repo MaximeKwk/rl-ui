@@ -319,9 +319,12 @@ impl Market {
         let lang = crate::i18n::lang().code();
         if !force
             && let Some(c) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
-                && c.url == url && c.lang == lang && now_ms() - c.at < CACHE_MS {
-                    return c.data.clone();
-                }
+            && c.url == url
+            && c.lang == lang
+            && now_ms() - c.at < CACHE_MS
+        {
+            return c.data.clone();
+        }
         let data = match self.read_catalog(&url).await {
             Ok(c) => c,
             Err(error) => Catalog { ok: false, themes: vec![], site: String::new(), submit: String::new(), stats: String::new(), error, fetched_at: now_ms() },
@@ -340,9 +343,10 @@ impl Market {
         let mut themes: Vec<Value> = Vec::new();
         for e in list.into_iter().flatten().take(LIMITS.themes) {
             if let Some(c) = clean_entry(e, url)
-                && !themes.iter().any(|t| t["id"] == c["id"]) {
-                    themes.push(c);
-                }
+                && !themes.iter().any(|t| t["id"] == c["id"])
+            {
+                themes.push(c);
+            }
         }
         // adresses que le site donne : son accueil, la page pour publier, et celle qui compte une installation
         let stats = match raw.get("installed").and_then(Value::as_str) {
@@ -630,13 +634,21 @@ mod tests {
                     vec![
                         ThemeFile::new(
                             "theme.json",
-                            theme_json(json!({ "name": "Neon Night", "tags": ["neon", "dark"], "colors": { "win": "#3dffd0", "loss": "#ff4fa8", "ot": "#ffe04d" }, "translations": { "fr": { "name": "Nuit néon", "description": "Une plaque sombre." } }, "counter": starter("signature", &compose::tr_keys) })),
+                            theme_json(
+                                json!({ "name": "Neon Night", "tags": ["neon", "dark"], "colors": { "win": "#3dffd0", "loss": "#ff4fa8", "ot": "#ffe04d" }, "translations": { "fr": { "name": "Nuit néon", "description": "Une plaque sombre." } }, "counter": starter("signature", &compose::tr_keys) }),
+                            ),
                         ),
                         ThemeFile::new("preview.png", PNG.to_vec()),
                         ThemeFile::new("images/logo.png", logo),
                     ],
                 ),
-                ("arcade", vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Arcade", "tags": ["retro"], "counter": starter("bar", &compose::tr_keys) }))), ThemeFile::new("preview.png", PNG.to_vec())]),
+                (
+                    "arcade",
+                    vec![
+                        ThemeFile::new("theme.json", theme_json(json!({ "name": "Arcade", "tags": ["retro"], "counter": starter("bar", &compose::tr_keys) }))),
+                        ThemeFile::new("preview.png", PNG.to_vec()),
+                    ],
+                ),
             ],
             |c| {
                 let themes: Vec<Value> = c["themes"]
@@ -823,7 +835,11 @@ mod tests {
                 ("piege", vec![ThemeFile::new("theme.json", jsval::stringify(&raw).into_bytes()), ThemeFile::new("preview.png", PNG.to_vec())]),
                 (
                     "fausse",
-                    vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Fausse image" }))), ThemeFile::new("preview.png", PNG.to_vec()), ThemeFile::new("images/logo.png", b"<script>alert(1)</script>".to_vec())],
+                    vec![
+                        ThemeFile::new("theme.json", theme_json(json!({ "name": "Fausse image" }))),
+                        ThemeFile::new("preview.png", PNG.to_vec()),
+                        ThemeFile::new("images/logo.png", b"<script>alert(1)</script>".to_vec()),
+                    ],
                 ),
                 ("futur", vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Futur", "minApp": "9.0.0" }))), ThemeFile::new("preview.png", PNG.to_vec())]),
             ],
@@ -868,7 +884,10 @@ mod tests {
         let g = Tmp::new("rlui-mk-gal-");
         gallery(
             &g.0,
-            &[("un", vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Un" }))), ThemeFile::new("preview.png", PNG.to_vec())]), ("deux", vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Deux" })))])],
+            &[
+                ("un", vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Un" }))), ThemeFile::new("preview.png", PNG.to_vec())]),
+                ("deux", vec![ThemeFile::new("theme.json", theme_json(json!({ "name": "Deux" })))]),
+            ],
             |c| {
                 let t = c["themes"].as_array().unwrap().clone();
                 let mut list = t.clone();

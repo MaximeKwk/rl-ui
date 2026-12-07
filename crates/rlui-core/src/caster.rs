@@ -475,15 +475,7 @@ impl CasterFeed {
                 });
             }
             if p.saves > before.saves {
-                self.emit(CasterEvent::Feed {
-                    event: "Save".into(),
-                    label: tr!("c.save"),
-                    team: p.team,
-                    main: p.name.clone(),
-                    secondary: None,
-                    secondary_team: None,
-                    derived: Some(true),
-                });
+                self.emit(CasterEvent::Feed { event: "Save".into(), label: tr!("c.save"), team: p.team, main: p.name.clone(), secondary: None, secondary_team: None, derived: Some(true) });
             }
         }
     }
@@ -684,10 +676,7 @@ mod tests {
         let goal = CasterEvent::Goal { team: 1, scorer: "A".into(), assister: None, speed: 92, time: Num(12.0) };
         assert_eq!(serde_json::to_value(&goal).unwrap(), json!({ "kind": "goal", "team": 1, "scorer": "A", "assister": null, "speed": 92, "time": 12 }));
         let feed = CasterEvent::Feed { event: "Save".into(), label: "Arrêt".into(), team: 0, main: "B".into(), secondary: None, secondary_team: None, derived: None };
-        assert_eq!(
-            serde_json::to_value(&feed).unwrap(),
-            json!({ "kind": "feed", "event": "Save", "label": "Arrêt", "team": 0, "main": "B", "secondary": null, "secondaryTeam": null })
-        );
+        assert_eq!(serde_json::to_value(&feed).unwrap(), json!({ "kind": "feed", "event": "Save", "label": "Arrêt", "team": 0, "main": "B", "secondary": null, "secondaryTeam": null }));
         let state = serde_json::to_value(CasterState::new(None)).unwrap();
         let keys: Vec<&str> = state.as_object().unwrap().keys().map(String::as_str).collect();
         assert_eq!(keys, ["active", "guid", "arena", "playlistId", "time", "overtime", "replay", "ended", "winner", "mvp", "teams", "players", "target", "ball", "updatedAt"]);

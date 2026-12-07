@@ -78,12 +78,7 @@ impl App {
             let layouts = [("boost", n("ig.boost").to_owned()), ("horizontal", n("ig.horizontal").to_owned()), ("vertical", n("ig.vertical").to_owned())];
             self.seg_row(ui, "ingame.counterLayout", n("ig.layout"), None, &layouts);
             if self.s_str("ingame.counterLayout") != "boost" {
-                let corners = [
-                    ("top-left", n("ig.tl").to_owned()),
-                    ("top-right", n("ig.tr").to_owned()),
-                    ("bottom-left", n("ig.bl").to_owned()),
-                    ("bottom-right", n("ig.br").to_owned()),
-                ];
+                let corners = [("top-left", n("ig.tl").to_owned()), ("top-right", n("ig.tr").to_owned()), ("bottom-left", n("ig.bl").to_owned()), ("bottom-right", n("ig.br").to_owned())];
                 self.seg_row(ui, "ingame.position", n("ig.position"), None, &corners);
             }
             self.slider_row(ui, "ingame.scale", n("ig.scale"), None, 0.5..=2.0, 0.05, |v| format!("{:.0} %", v * 100.0));

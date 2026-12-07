@@ -87,9 +87,7 @@ impl Req {
 
     /// Demande de passage en WebSocket (`Connection: Upgrade` + `Upgrade: websocket`).
     pub fn wants_websocket(&self) -> bool {
-        let has = |name: &str, token: &str| {
-            self.parts.headers.get_all(name).iter().filter_map(|v| v.to_str().ok()).any(|v| v.split(',').any(|t| t.trim().eq_ignore_ascii_case(token)))
-        };
+        let has = |name: &str, token: &str| self.parts.headers.get_all(name).iter().filter_map(|v| v.to_str().ok()).any(|v| v.split(',').any(|t| t.trim().eq_ignore_ascii_case(token)));
         has("connection", "upgrade") && has("upgrade", "websocket")
     }
 

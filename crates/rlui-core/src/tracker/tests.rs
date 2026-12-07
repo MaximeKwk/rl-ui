@@ -463,7 +463,8 @@ fn donnees_reelles_format_capture_sur_le_jeu() {
 #[test]
 fn nouvelle_partie_autre_guid_pendant_une_partie_non_finie_abandon() {
     let mut t = setup();
-    let base = |g: &str| json!({ "MatchGuid": g, "Players": [{ "Name": "Zoxam", "PrimaryId": DEFAULT_ME_ID, "TeamNum": 0, "Shortcut": 1 }], "Game": { "TimeSeconds": 200, "bOvertime": false, "Teams": [] } });
+    let base =
+        |g: &str| json!({ "MatchGuid": g, "Players": [{ "Name": "Zoxam", "PrimaryId": DEFAULT_ME_ID, "TeamNum": 0, "Shortcut": 1 }], "Game": { "TimeSeconds": 200, "bOvertime": false, "Teams": [] } });
     t.handle("MatchCreated", json!({ "MatchGuid": "A" }));
     t.handle("RoundStarted", json!({ "MatchGuid": "A" }));
     t.handle("UpdateState", base("A"));
@@ -543,10 +544,7 @@ fn match_ended_sans_vainqueur_le_resultat_arrive_avec_l_etat_suivant() {
     t.handle("UpdateState", json!({ "MatchGuid": "NOWIN1", "Players": players, "Game": { "TimeSeconds": 0, "bOvertime": true, "Teams": teams(1, 1) } }));
     t.handle("MatchEnded", json!({ "MatchGuid": "NOWIN1" }));
     assert_eq!(t.out.results.len(), 0, "rien tant que le vainqueur est inconnu");
-    t.handle(
-        "UpdateState",
-        json!({ "MatchGuid": "NOWIN1", "Players": players, "Game": { "TimeSeconds": 12, "bOvertime": true, "bHasWinner": true, "Winner": "Bleu", "Teams": teams(2, 1) } }),
-    );
+    t.handle("UpdateState", json!({ "MatchGuid": "NOWIN1", "Players": players, "Game": { "TimeSeconds": 12, "bOvertime": true, "bHasWinner": true, "Winner": "Bleu", "Teams": teams(2, 1) } }));
     assert_eq!(t.out.results.len(), 1);
     assert_eq!(t.out.results[0].result, "W");
     assert!(t.out.results[0].overtime);
@@ -602,9 +600,7 @@ fn identite_inconnue_a_la_sortie_le_resultat_reste_recuperable() {
 fn reconnu_par_la_camera_compte_absent_compte_mais_signale() {
     let mut t = rig(Setup { playlist: Some(6), settings: json!({ "counting": { "private": true } }), ..Setup::default() });
     let players = json!([p("ProA", "Epic|aaaa|0", 0, 1, 300), p("ProB", "Epic|bbbb|0", 1, 2, 100)]);
-    let state = |time: i64| {
-        json!({ "MatchGuid": "SPEC1", "Players": players, "Game": { "TimeSeconds": time, "bOvertime": false, "Teams": teams(1, 0), "bHasTarget": true, "Target": { "Name": "ProA", "Shortcut": 1, "TeamNum": 0 } } })
-    };
+    let state = |time: i64| json!({ "MatchGuid": "SPEC1", "Players": players, "Game": { "TimeSeconds": time, "bOvertime": false, "Teams": teams(1, 0), "bHasTarget": true, "Target": { "Name": "ProA", "Shortcut": 1, "TeamNum": 0 } } });
     t.handle("MatchCreated", json!({ "MatchGuid": "SPEC1" }));
     for i in 0..12 {
         t.handle("UpdateState", state(200 - i));
@@ -660,8 +656,29 @@ fn journal_une_victoire_donne_counted() {
     assert_eq!(
         keys,
         [
-            "id", "at", "startedAt", "outcome", "code", "how", "result", "abandon", "corrected", "playlistId", "online", "category", "score", "overtime", "winner", "myTeam",
-            "me", "via", "accountAbsent", "needs", "players", "draft", "trace"
+            "id",
+            "at",
+            "startedAt",
+            "outcome",
+            "code",
+            "how",
+            "result",
+            "abandon",
+            "corrected",
+            "playlistId",
+            "online",
+            "category",
+            "score",
+            "overtime",
+            "winner",
+            "myTeam",
+            "me",
+            "via",
+            "accountAbsent",
+            "needs",
+            "players",
+            "draft",
+            "trace"
         ]
     );
 }
@@ -809,10 +826,7 @@ fn drapeau_vainqueur_sans_match_ended_finalise_apres_2_s() {
     let players = json!([p("Zoxam", DEFAULT_ME_ID, 0, 1, 0), p("Rival", "Epic|aaaa|0", 1, 2, 0)]);
     t.handle("MatchCreated", json!({ "MatchGuid": "FLAG1" }));
     t.handle("RoundStarted", json!({ "MatchGuid": "FLAG1" }));
-    t.handle(
-        "UpdateState",
-        json!({ "MatchGuid": "FLAG1", "Players": players, "Game": { "TimeSeconds": 0, "bOvertime": false, "bHasWinner": true, "Winner": "Bleu", "Teams": teams(2, 1) } }),
-    );
+    t.handle("UpdateState", json!({ "MatchGuid": "FLAG1", "Players": players, "Game": { "TimeSeconds": 0, "bOvertime": false, "bHasWinner": true, "Winner": "Bleu", "Teams": teams(2, 1) } }));
     assert_eq!(t.tracker.next_deadline(), Some(t.clock + LIVE_DEBOUNCE_MS));
     t.clock += 1999;
     t.tick();

@@ -54,7 +54,11 @@ pub fn compute<'a>(records: impl IntoIterator<Item = &'a MatchRecord>) -> Stats 
     let mut last: VecDeque<&MatchRecord> = VecDeque::with_capacity(21);
     for r in records {
         let win = r.is_win();
-        if win { s.wins += 1 } else { s.losses += 1 }
+        if win {
+            s.wins += 1
+        } else {
+            s.losses += 1
+        }
         if r.overtime {
             if win { s.ot_wins += 1 } else { s.ot_losses += 1 }
         }

@@ -83,23 +83,16 @@ fn js_re(pattern: &str) -> Regex {
 
 static RE_TIME: LazyLock<Regex> = LazyLock::new(|| js_re(r"^\[([0-9]+(?:\.[0-9]+)?)\]"));
 static RE_OPEN: LazyLock<Regex> = LazyLock::new(|| js_re(r"Log file open,[{WS}]*({DOT}+)$"));
-static RE_ACCOUNT: LazyLock<Regex> = LazyLock::new(|| {
-    js_re(r"HandleLocalPlayerLoginStatusChanged PlayerName=({DOT}*?) PlayerID=([^{WS}]+) LoginStatus=([^{WS}]+) IsPrimary=(True|False)")
-});
+static RE_ACCOUNT: LazyLock<Regex> = LazyLock::new(|| js_re(r"HandleLocalPlayerLoginStatusChanged PlayerName=({DOT}*?) PlayerID=([^{WS}]+) LoginStatus=([^{WS}]+) IsPrimary=(True|False)"));
 static RE_PRESENCE: LazyLock<Regex> = LazyLock::new(|| js_re(r"Set rich presence to: ({DOT}*?) data: ([^{WS}]+)[{WS}]*$"));
 static RE_PRESENCE_PLAYLIST: LazyLock<Regex> = LazyLock::new(|| js_re(r"^Playlist-([0-9]+)$"));
-static RE_JOIN: LazyLock<Regex> = LazyLock::new(|| {
-    js_re(r"(?:StartJoin Reservation|HandleServerReserved|Received game server|HandlePartyJoinGame){DOT}*?Playlist(?:Id)?=([0-9]+)")
-});
+static RE_JOIN: LazyLock<Regex> = LazyLock::new(|| js_re(r"(?:StartJoin Reservation|HandleServerReserved|Received game server|HandlePartyJoinGame){DOT}*?Playlist(?:Id)?=([0-9]+)"));
 static RE_MM_MMR: LazyLock<Regex> = LazyLock::new(|| js_re(r"Matchmaking: Pre-divide PartyLeaderMMR: (-?[0-9]+(?:\.[0-9]+)?)"));
 static RE_MM_TIER: LazyLock<Regex> = LazyLock::new(|| js_re(r"Matchmaking: PartyLeaderTier=\(([0-9]+)\)"));
 static RE_MM_START: LazyLock<Regex> = LazyLock::new(|| js_re(r"Matchmaking: StartMatchmaking at {DOT}*? for playlists ([0-9,{WS}]+)"));
-static RE_MM_PARTY: LazyLock<Regex> = LazyLock::new(|| {
-    js_re(r"PreferredPlaylists\.Length=\(([0-9]+)\) Party\.GetOrderedPartyMemberIDs\(\)\.Length=\(([0-9]+)\)")
-});
+static RE_MM_PARTY: LazyLock<Regex> = LazyLock::new(|| js_re(r"PreferredPlaylists\.Length=\(([0-9]+)\) Party\.GetOrderedPartyMemberIDs\(\)\.Length=\(([0-9]+)\)"));
 static RE_LIST_SEP: LazyLock<Regex> = LazyLock::new(|| js_re(r"[,{WS}]+"));
-static RE_OPEN_TIME: LazyLock<Regex> =
-    LazyLock::new(|| js_re(r"([0-9]{1,4})[/.-]([0-9]{1,2})[/.-]([0-9]{1,4})[{WS}T,]+([0-9]{1,2}):([0-9]{2}):([0-9]{2})"));
+static RE_OPEN_TIME: LazyLock<Regex> = LazyLock::new(|| js_re(r"([0-9]{1,4})[/.-]([0-9]{1,2})[/.-]([0-9]{1,4})[{WS}T,]+([0-9]{1,2}):([0-9]{2}):([0-9]{2})"));
 
 /// `Number(x)` pour une suite de chiffres.
 fn js_int(s: &str) -> i64 {
@@ -124,15 +117,38 @@ pub enum PlaylistSource {
 /// Ce que contient une ligne du log (`parseLine` de la v2).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParsedLine {
-    Account { name: String, id: String, status: String, primary: bool },
+    Account {
+        name: String,
+        id: String,
+        status: String,
+        primary: bool,
+    },
     /// `text` : texte de la présence (seulement pour une playlist lue dans la présence).
-    Playlist { id: i64, source: PlaylistSource, text: Option<String> },
-    Presence { data: String, text: String },
-    MmMmr { mu: f64 },
-    MmTier { tier: i64 },
-    MmStart { playlists: Vec<i64> },
-    MmParty { playlist_count: i64, party_size: i64 },
-    Open { text: String },
+    Playlist {
+        id: i64,
+        source: PlaylistSource,
+        text: Option<String>,
+    },
+    Presence {
+        data: String,
+        text: String,
+    },
+    MmMmr {
+        mu: f64,
+    },
+    MmTier {
+        tier: i64,
+    },
+    MmStart {
+        playlists: Vec<i64>,
+    },
+    MmParty {
+        playlist_count: i64,
+        party_size: i64,
+    },
+    Open {
+        text: String,
+    },
 }
 
 /// Analyse d'une ligne du log ; `None` si elle ne nous intéresse pas.
@@ -141,12 +157,7 @@ pub fn parse_line(line: &str) -> Option<ParsedLine> {
     if line.contains("HandleLocalPlayerLoginStatusChanged PlayerName=")
         && let Some(m) = RE_ACCOUNT.captures(line)
     {
-        return Some(ParsedLine::Account {
-            name: m[1].to_owned(),
-            id: m[2].to_owned(),
-            status: m[3].to_owned(),
-            primary: &m[4] == "True",
-        });
+        return Some(ParsedLine::Account { name: m[1].to_owned(), id: m[2].to_owned(), status: m[3].to_owned(), primary: &m[4] == "True" });
     }
     if line.contains("Set rich presence to: ")
         && let Some(m) = RE_PRESENCE.captures(line)
@@ -504,12 +515,7 @@ impl LogSession {
                             secs: s.secs,
                         })),
                         // recherche vue mais MMR inutilisable : on le dit (diagnostic) au lieu de l'ignorer en silence
-                        (why, _) => out.push(LogEvent::MmrSkip(MmrSkip {
-                            why: why.unwrap_or(SkipReason::NoAccount),
-                            playlists,
-                            at: s.at,
-                            secs: s.secs,
-                        })),
+                        (why, _) => out.push(LogEvent::MmrSkip(MmrSkip { why: why.unwrap_or(SkipReason::NoAccount), playlists, at: s.at, secs: s.secs })),
                     }
                 }
             }
@@ -540,10 +546,7 @@ fn latin1(bytes: &[u8]) -> impl Iterator<Item = char> + '_ {
 
 /// `stat.mtimeMs` : ms depuis 1970, avec la fraction (même calcul que Node).
 fn mtime_ms(meta: &std::fs::Metadata) -> f64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0.0, |d| d.as_secs() as f64 * 1000.0 + d.subsec_nanos() as f64 / 1e6)
+    meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs() as f64 * 1000.0 + d.subsec_nanos() as f64 / 1e6)
 }
 
 // ---------------------------------------------------------------- état connu
@@ -684,25 +687,11 @@ impl LogState {
                 }
             }
             LogEvent::Mmr(s) => {
-                self.last_search = Some(LastSearch {
-                    at: s.at,
-                    ok: true,
-                    playlist: Some(s.playlist),
-                    mmr: Some(s.mmr),
-                    why: None,
-                    playlists: None,
-                });
+                self.last_search = Some(LastSearch { at: s.at, ok: true, playlist: Some(s.playlist), mmr: Some(s.mmr), why: None, playlists: None });
                 out.push(LogNotice::Mmr(s));
             }
             LogEvent::MmrSkip(s) => {
-                self.last_search = Some(LastSearch {
-                    at: s.at,
-                    ok: false,
-                    playlist: None,
-                    mmr: None,
-                    why: Some(s.why),
-                    playlists: Some(s.playlists.clone()),
-                });
+                self.last_search = Some(LastSearch { at: s.at, ok: false, playlist: None, mmr: None, why: Some(s.why), playlists: Some(s.playlists.clone()) });
                 out.push(LogNotice::MmrSkip(s));
             }
         }
@@ -818,14 +807,7 @@ impl LogTail {
 }
 
 /// Lit `[offset, size)` par morceaux de 4 Mio, découpe en lignes (latin1) et les passe à la session.
-fn read_appended(
-    path: &Path,
-    size: u64,
-    offset: &mut u64,
-    partial: &mut String,
-    session: &mut LogSession,
-    pending: &mut Vec<LogEvent>,
-) -> std::io::Result<()> {
+fn read_appended(path: &Path, size: u64, offset: &mut u64, partial: &mut String, session: &mut LogSession, pending: &mut Vec<LogEvent>) -> std::io::Result<()> {
     let mut f = File::open(path)?;
     let mut buf = vec![0u8; (size - *offset).min(READ_CHUNK) as usize];
     while *offset < size {
@@ -868,14 +850,7 @@ impl LogWatcher {
 
     pub fn with_runtime(rt: Handle, log_path: PathBuf, poll_ms: u64) -> (Self, UnboundedReceiver<LogMsg>) {
         let (tx, rx) = unbounded_channel();
-        let w = LogWatcher {
-            path: log_path.clone(),
-            tail: Arc::new(Mutex::new(LogTail::new(log_path))),
-            tx,
-            poll: Duration::from_millis(poll_ms.max(1)),
-            rt,
-            task: None,
-        };
+        let w = LogWatcher { path: log_path.clone(), tail: Arc::new(Mutex::new(LogTail::new(log_path))), tx, poll: Duration::from_millis(poll_ms.max(1)), rt, task: None };
         (w, rx)
     }
 
@@ -1011,12 +986,7 @@ mod tests {
     impl TempDir {
         fn new(tag: &str) -> Self {
             static N: AtomicU32 = AtomicU32::new(0);
-            let d = std::env::temp_dir().join(format!(
-                "rlui-test-{tag}-{}-{}-{}",
-                std::process::id(),
-                now_ms(),
-                N.fetch_add(1, Ordering::Relaxed)
-            ));
+            let d = std::env::temp_dir().join(format!("rlui-test-{tag}-{}-{}-{}", std::process::id(), now_ms(), N.fetch_add(1, Ordering::Relaxed)));
             std::fs::create_dir_all(&d).unwrap();
             TempDir(d)
         }
@@ -1048,27 +1018,15 @@ mod tests {
     }
 
     fn account_line(secs: &str, name: &str, id: &str) -> String {
-        format!(
-            "[{secs}] Party: HandleLocalPlayerLoginStatusChanged PlayerName={name} PlayerID={id} LoginStatus=LS_LoggedIn IsPrimary=True IsInParty=False"
-        )
+        format!("[{secs}] Party: HandleLocalPlayerLoginStatusChanged PlayerName={name} PlayerID={id} LoginStatus=LS_LoggedIn IsPrimary=True IsInParty=False")
     }
 
     // ------------------------------------------------ test/parsing.test.js
 
     #[test]
     fn compte_local() {
-        let ev = parse_line(
-            "[0015.83] Party: HandleLocalPlayerLoginStatusChanged PlayerName=Zoxam PlayerID=Steam|76561190000000001|0 LoginStatus=LS_LoggedIn IsPrimary=True IsInParty=False",
-        );
-        assert_eq!(
-            ev,
-            Some(ParsedLine::Account {
-                name: "Zoxam".into(),
-                id: "Steam|76561190000000001|0".into(),
-                status: "LS_LoggedIn".into(),
-                primary: true
-            })
-        );
+        let ev = parse_line("[0015.83] Party: HandleLocalPlayerLoginStatusChanged PlayerName=Zoxam PlayerID=Steam|76561190000000001|0 LoginStatus=LS_LoggedIn IsPrimary=True IsInParty=False");
+        assert_eq!(ev, Some(ParsedLine::Account { name: "Zoxam".into(), id: "Steam|76561190000000001|0".into(), status: "LS_LoggedIn".into(), primary: true }));
         let ev2 = parse_line(
             "[0015.93] Party: HandleLocalPlayerLoginStatusChanged PlayerName=Le Boss 2 PlayerID=Epic|0f0f0f0f0f0f4f0f8f0f0f0f0f0f0f0f|0 LoginStatus=LS_LoggedIn IsPrimary=True IsInParty=True",
         );
@@ -1101,22 +1059,13 @@ mod tests {
             parse_line("DevOnline: Set rich presence to: Double in X 5:00 (0 - 0) data: Playlist-11  "),
             Some(ParsedLine::Playlist { id: 11, source: PlaylistSource::Presence, text: Some("Double in X 5:00 (0 - 0)".into()) })
         );
-        assert_eq!(
-            parse_line("Set rich presence to: a data: b data: OFP"),
-            Some(ParsedLine::Presence { data: "OFP".into(), text: "a data: b".into() })
-        );
+        assert_eq!(parse_line("Set rich presence to: a data: b data: OFP"), Some(ParsedLine::Presence { data: "OFP".into(), text: "a data: b".into() }));
         // espace insécable : un blanc pour JavaScript
-        assert_eq!(
-            parse_line("Set rich presence to: Menu data: Menu\u{A0}"),
-            Some(ParsedLine::Presence { data: "Menu".into(), text: "Menu".into() })
-        );
+        assert_eq!(parse_line("Set rich presence to: Menu data: Menu\u{A0}"), Some(ParsedLine::Presence { data: "Menu".into(), text: "Menu".into() }));
         // matchmaking
         assert_eq!(parse_line("[1.0] Matchmaking: Pre-divide PartyLeaderMMR: -3.5"), Some(ParsedLine::MmMmr { mu: -3.5 }));
         assert_eq!(parse_line("Matchmaking: PartyLeaderTier=(17)"), Some(ParsedLine::MmTier { tier: 17 }));
-        assert_eq!(
-            parse_line("Matchmaking: StartMatchmaking at X for playlists 1, 2,3 on"),
-            Some(ParsedLine::MmStart { playlists: vec![1, 2, 3] })
-        );
+        assert_eq!(parse_line("Matchmaking: StartMatchmaking at X for playlists 1, 2,3 on"), Some(ParsedLine::MmStart { playlists: vec![1, 2, 3] }));
         assert_eq!(parse_line("Matchmaking: StartMatchmaking at X for playlists  on"), Some(ParsedLine::MmStart { playlists: vec![] }));
         // ouverture du log ; un `\r` isolé n'est pas pris par `.`
         assert_eq!(parse_line("Log: Log file open, 30/09/2026 14:07:07"), Some(ParsedLine::Open { text: "30/09/2026 14:07:07".into() }));
@@ -1277,25 +1226,12 @@ mod tests {
     #[test]
     fn etat_recherches_et_existence() {
         let mut st = LogState::new();
-        let sample = MmrSample {
-            account_id: ACC.into(),
-            account_name: "N".into(),
-            playlist: 11,
-            mu: 50.0,
-            mmr: 1100.0,
-            tier: Some(10),
-            party_size: Some(1),
-            at: Some(5),
-            secs: Some(1.0),
-        };
+        let sample = MmrSample { account_id: ACC.into(), account_name: "N".into(), playlist: 11, mu: 50.0, mmr: 1100.0, tier: Some(10), party_size: Some(1), at: Some(5), secs: Some(1.0) };
         assert_eq!(st.apply(LogEvent::Mmr(sample.clone())), [LogNotice::Mmr(sample)]);
         assert_eq!(serde_json::to_value(&st.last_search).unwrap(), serde_json::json!({ "at": 5, "ok": true, "playlist": 11, "mmr": 1100 }));
         let skip = MmrSkip { why: SkipReason::Multi, playlists: vec![1, 2], at: Some(6), secs: None };
         assert_eq!(st.apply(LogEvent::MmrSkip(skip.clone())), [LogNotice::MmrSkip(skip)]);
-        assert_eq!(
-            serde_json::to_value(&st.last_search).unwrap(),
-            serde_json::json!({ "at": 6, "ok": false, "why": "multi", "playlists": [1, 2] })
-        );
+        assert_eq!(serde_json::to_value(&st.last_search).unwrap(), serde_json::json!({ "at": 6, "ok": false, "why": "multi", "playlists": [1, 2] }));
         assert_eq!(st.handle(LogMsg::Exists(true)), [LogNotice::Change]);
         assert!(st.handle(LogMsg::Exists(true)).is_empty());
         assert!(st.handle(LogMsg::LastWrite(12.5)).is_empty());

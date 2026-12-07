@@ -124,13 +124,7 @@ impl Gen<'_> {
     }
 
     fn team_json(&self) -> Value {
-        Value::Array(
-            self.teams
-                .iter()
-                .enumerate()
-                .map(|(i, (name, score, color))| json!({ "Name": name, "TeamNum": i, "Score": score, "ColorPrimary": color, "ColorSecondary": "E5E5E5" }))
-                .collect(),
-        )
+        Value::Array(self.teams.iter().enumerate().map(|(i, (name, score, color))| json!({ "Name": name, "TeamNum": i, "Score": score, "ColorPrimary": color, "ColorSecondary": "E5E5E5" })).collect())
     }
 
     fn state(&self) -> Value {

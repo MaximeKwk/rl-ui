@@ -180,14 +180,8 @@ pub fn deep_merge(target: &mut Value, src: &Value, strict: bool) {
 }
 
 /// Anciennes valeurs par défaut (en français) : remplacées par « vide » pour suivre la langue choisie.
-const OLD_TEXTS: [(&str, &str); 6] = [
-    ("win", "VICTOIRE"),
-    ("loss", "DÉFAITE"),
-    ("overtime", "OVERTIME"),
-    ("ot_win", "VICTOIRE EN OVERTIME"),
-    ("ot_loss", "DÉFAITE EN OVERTIME"),
-    ("streak", "SÉRIE DE {n}"),
-];
+const OLD_TEXTS: [(&str, &str); 6] =
+    [("win", "VICTOIRE"), ("loss", "DÉFAITE"), ("overtime", "OVERTIME"), ("ot_win", "VICTOIRE EN OVERTIME"), ("ot_loss", "DÉFAITE EN OVERTIME"), ("streak", "SÉRIE DE {n}")];
 const OLD_TEMPLATE: &str = "{w}{lw} - {l}{ll} · {wr}% · Série {streak}";
 
 fn set(s: &mut Value, section: &str, key: &str, v: Value) {

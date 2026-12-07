@@ -195,9 +195,7 @@ fn main() -> eframe::Result {
     }
 
     let link = links::link_in(&args);
-    let start_hidden = !shots
-        && link.is_none()
-        && (args.iter().any(|a| a == autostart::HIDDEN_ARG) || engine.with(|c| c.store.settings()["app"]["startMinimized"] == Value::Bool(true)));
+    let start_hidden = !shots && link.is_none() && (args.iter().any(|a| a == autostart::HIDDEN_ARG) || engine.with(|c| c.store.settings()["app"]["startMinimized"] == Value::Bool(true)));
     let mut viewport = egui::ViewportBuilder::default().with_title("RL-UI").with_inner_size(window_size()).with_min_inner_size([900.0, 580.0]);
     if start_hidden {
         // eframe montre la fenêtre après sa première image : hors de l'écran, elle est cachée à la suivante (shell)

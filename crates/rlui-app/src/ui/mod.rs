@@ -24,10 +24,7 @@ pub mod style;
 pub mod text;
 mod widgets;
 
-use eframe::egui::{
-    self, Align, Align2, CentralPanel, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Panel, RichText, ScrollArea,
-    Sense, Stroke, Theme, Ui, pos2, vec2,
-};
+use eframe::egui::{self, Align, Align2, CentralPanel, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Panel, RichText, ScrollArea, Sense, Stroke, Theme, Ui, pos2, vec2};
 use rlui_core::engine::Engine;
 use rlui_core::util::JsonExt;
 use serde_json::{Map, Value};
@@ -56,8 +53,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 9] =
-        [Page::Home, Page::Overlays, Page::InGame, Page::Stream, Page::Caster, Page::Stats, Page::Diag, Page::Settings, Page::Help];
+    pub const ALL: [Page; 9] = [Page::Home, Page::Overlays, Page::InGame, Page::Stream, Page::Caster, Page::Stats, Page::Diag, Page::Settings, Page::Help];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -533,15 +529,10 @@ impl App {
         let p = pal();
         egui::Area::new(Id::unique("rlui-toasts")).anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -20.0)).interactable(false).show(ctx, |ui| {
             for t in &self.toasts {
-                Frame::new()
-                    .fill(p.raised)
-                    .stroke(Stroke::new(1.0, style::mix(p.line2, t.color, 0.6)))
-                    .corner_radius(CornerRadius::same(10))
-                    .inner_margin(Margin::symmetric(14, 9))
-                    .show(ui, |ui| {
-                        ui.set_max_width(360.0);
-                        ui.label(RichText::new(&t.text).size(13.0));
-                    });
+                Frame::new().fill(p.raised).stroke(Stroke::new(1.0, style::mix(p.line2, t.color, 0.6))).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
+                    ui.set_max_width(360.0);
+                    ui.label(RichText::new(&t.text).size(13.0));
+                });
                 ui.add_space(6.0);
             }
         });
@@ -561,18 +552,8 @@ impl eframe::App for App {
         self.sync_theme(&ctx);
         self.handle_drops(&ctx);
         let p = pal();
-        Panel::top("rlui-top")
-            .exact_size(50.0)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(Frame::new().fill(p.rail))
-            .show(ui, |ui| self.top_bar(ui));
-        Panel::left("rlui-nav")
-            .exact_size(212.0)
-            .resizable(false)
-            .show_separator_line(false)
-            .frame(Frame::new().fill(p.rail))
-            .show(ui, |ui| self.nav(ui));
+        Panel::top("rlui-top").exact_size(50.0).resizable(false).show_separator_line(false).frame(Frame::new().fill(p.rail)).show(ui, |ui| self.top_bar(ui));
+        Panel::left("rlui-nav").exact_size(212.0).resizable(false).show_separator_line(false).frame(Frame::new().fill(p.rail)).show(ui, |ui| self.nav(ui));
         CentralPanel::default().frame(Frame::new().fill(p.desk)).show(ui, |ui| {
             ScrollArea::vertical().id_salt(self.page.id()).auto_shrink(false).show(ui, |ui| {
                 ui.add_space(24.0);

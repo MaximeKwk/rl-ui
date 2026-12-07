@@ -223,14 +223,7 @@ impl Tray {
         let (sep1, sep2) = (PredefinedMenuItem::separator(), PredefinedMenuItem::separator());
         let it = |i: usize| &items[i].1;
         menu.append_items(&[&session, &sep1, it(0), it(1), it(2), it(3), it(4), it(5), &sep2, it(6)]).map_err(|e| e.to_string())?;
-        let icon = TrayIconBuilder::new()
-            .with_id("rlui")
-            .with_menu(Box::new(menu))
-            .with_menu_on_left_click(false)
-            .with_tooltip("RL-UI")
-            .with_icon(icon)
-            .build()
-            .map_err(|e| e.to_string())?;
+        let icon = TrayIconBuilder::new().with_id("rlui").with_menu(Box::new(menu)).with_menu_on_left_click(false).with_tooltip("RL-UI").with_icon(icon).build().map_err(|e| e.to_string())?;
         Ok((Tray { icon, session, items, shown: None }, rx))
     }
 

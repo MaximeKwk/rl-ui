@@ -24,8 +24,7 @@ pub enum HotkeyAction {
 
 impl HotkeyAction {
     /// Ordre d'enregistrement et clé du réglage (`settings.hotkeys.<clé>`).
-    pub const ALL: [(HotkeyAction, &'static str); 4] =
-        [(HotkeyAction::Win, "win"), (HotkeyAction::Loss, "loss"), (HotkeyAction::Undo, "undo"), (HotkeyAction::ToggleIngame, "ingame")];
+    pub const ALL: [(HotkeyAction, &'static str); 4] = [(HotkeyAction::Win, "win"), (HotkeyAction::Loss, "loss"), (HotkeyAction::Undo, "undo"), (HotkeyAction::ToggleIngame, "ingame")];
 
     /// Action du moteur (`core.action(...)`, `/api/action/<action>`).
     pub fn action(self) -> &'static str {
@@ -67,10 +66,7 @@ pub fn parse(acc: &str) -> Option<(Modifiers, Code)> {
 /// Nom de touche Electron (en minuscules) → code physique.
 fn code(k: &str) -> Option<Code> {
     use Code::*;
-    const LETTERS: [Code; 26] = [
-        KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY,
-        KeyZ,
-    ];
+    const LETTERS: [Code; 26] = [KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ];
     const DIGITS: [Code; 10] = [Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
     const NUMPAD: [Code; 10] = [Numpad0, Numpad1, Numpad2, Numpad3, Numpad4, Numpad5, Numpad6, Numpad7, Numpad8, Numpad9];
     const FKEYS: [Code; 24] = [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24];

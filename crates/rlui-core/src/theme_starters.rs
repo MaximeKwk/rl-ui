@@ -34,11 +34,17 @@ impl K<'_> {
     }
     #[allow(clippy::too_many_arguments)]
     fn value(&self, name: &str, bind: &str, x: f64, y: f64, w: f64, h: f64, o: Value) -> Value {
-        spread(&json!({ "type": "value", "name": name, "bind": bind, "x": n(x), "y": n(y), "w": n(w), "h": n(h), "font": "Unbounded", "size": 24, "weight": 700, "color": "white", "align": "center" }), &o)
+        spread(
+            &json!({ "type": "value", "name": name, "bind": bind, "x": n(x), "y": n(y), "w": n(w), "h": n(h), "font": "Unbounded", "size": 24, "weight": 700, "color": "white", "align": "center" }),
+            &o,
+        )
     }
     #[allow(clippy::too_many_arguments)]
     fn text(&self, name: &str, t: &str, x: f64, y: f64, w: f64, h: f64, o: Value) -> Value {
-        spread(&json!({ "type": "text", "name": name, "text": t, "x": n(x), "y": n(y), "w": n(w), "h": n(h), "font": "Onest", "size": 13, "weight": 500, "color": "white", "align": "center", "opacity": 0.62 }), &o)
+        spread(
+            &json!({ "type": "text", "name": name, "text": t, "x": n(x), "y": n(y), "w": n(w), "h": n(h), "font": "Onest", "size": 13, "weight": 500, "color": "white", "align": "center", "opacity": 0.62 }),
+            &o,
+        )
     }
 
     /// Badge « OVERTIME +0:37 » et mode de jeu : n'apparaissent qu'en partie
@@ -47,7 +53,15 @@ impl K<'_> {
             self.bx(&self.t("cmp.n.modeTag"), x, y, 170.0, 28.0, json!({ "radius": 8, "when": "match" })),
             self.value(&self.t("cmp.n.mode"), "mode", x + 8.0, y, 154.0, 28.0, json!({ "font": "Onest", "size": 14, "weight": 600, "when": "match" })),
             self.bx(&self.t("cmp.n.otBadge"), right - 178.0, y, 178.0, 28.0, json!({ "fill": "ot", "fillOpacity": 1, "radius": 8, "when": "overtime" })),
-            self.text("OVERTIME", "OVERTIME", right - 170.0, y, 100.0, 28.0, json!({ "font": "Unbounded", "size": 12, "weight": 700, "color": "black", "align": "left", "opacity": 1, "when": "overtime" })),
+            self.text(
+                "OVERTIME",
+                "OVERTIME",
+                right - 170.0,
+                y,
+                100.0,
+                28.0,
+                json!({ "font": "Unbounded", "size": 12, "weight": 700, "color": "black", "align": "left", "opacity": 1, "when": "overtime" }),
+            ),
             self.value(&self.t("cmp.n.clock"), "clock", right - 70.0, y, 62.0, 28.0, json!({ "size": 13, "color": "black", "align": "right", "when": "overtime" })),
         ]
     }
@@ -245,9 +259,24 @@ impl K<'_> {
             let x = if one { bx + 664.0 } else { bx };
             let sx = if one { bx + 572.0 } else { bx + 330.0 };
             vec![
-                self.bx(&t(if one { "cmp.n.team1" } else { "cmp.n.team0" }), x, by, 330.0, 78.0, json!({ "fill": format!("team{team}"), "fillOpacity": 1, "cut": 14, "cutCorner": if one { "br" } else { "bl" } })),
+                self.bx(
+                    &t(if one { "cmp.n.team1" } else { "cmp.n.team0" }),
+                    x,
+                    by,
+                    330.0,
+                    78.0,
+                    json!({ "fill": format!("team{team}"), "fillOpacity": 1, "cut": 14, "cutCorner": if one { "br" } else { "bl" } }),
+                ),
                 json!({ "type": "image", "name": t(if one { "e.ibind.teamLogo1" } else { "e.ibind.teamLogo0" }), "bind": format!("teamLogo{team}"), "x": n(if one { x + 262.0 } else { x + 10.0 }), "y": n(by + 10.0), "w": 58, "h": 58 }),
-                val(&t(if one { "e.bind.teamName1" } else { "e.bind.teamName0" }), &format!("teamName{team}"), if one { x + 20.0 } else { x + 78.0 }, by, 232.0, 78.0, json!({ "size": 34, "upper": true, "spacing": 1.4, "align": if one { "left" } else { "right" }, "fit": true })),
+                val(
+                    &t(if one { "e.bind.teamName1" } else { "e.bind.teamName0" }),
+                    &format!("teamName{team}"),
+                    if one { x + 20.0 } else { x + 78.0 },
+                    by,
+                    232.0,
+                    78.0,
+                    json!({ "size": 34, "upper": true, "spacing": 1.4, "align": if one { "left" } else { "right" }, "fit": true }),
+                ),
                 panel(&t("cmp.n.scoreBox"), sx, by, 92.0, 78.0, json!({})),
                 self.bx(&self.line, sx, by + 74.0, 92.0, 4.0, json!({ "fill": format!("team{team}"), "fillOpacity": 1 })),
                 val(&t(if one { "e.bind.teamScore1" } else { "e.bind.teamScore0" }), &format!("teamScore{team}"), sx, by, 92.0, 74.0, json!({ "size": 60 })),
@@ -263,7 +292,15 @@ impl K<'_> {
             val(&t("e.bind.clockNote"), "clockNote", bx + 422.0, by + 54.0, 150.0, 16.0, json!({ "size": 13, "weight": 800, "spacing": 2.6, "color": "auto", "opacity": 0.8 })),
             panel(&t("cmp.n.seriesBar"), 700.0, by + 77.0, 520.0, 30.0, json!({ "radius": 12, "when": "series" })),
             pips(&t("cmp.n.pips0"), 0, 722.0, by + 88.0, json!({ "when": "series" })),
-            val(&t("e.bind.seriesLine"), "seriesLine", 856.0, by + 77.0, 208.0, 30.0, json!({ "size": 15, "weight": 800, "spacing": 2.4, "upper": true, "opacity": 0.85, "fit": true, "when": "series" })),
+            val(
+                &t("e.bind.seriesLine"),
+                "seriesLine",
+                856.0,
+                by + 77.0,
+                208.0,
+                30.0,
+                json!({ "size": 15, "weight": 800, "spacing": 2.4, "upper": true, "opacity": 0.85, "fit": true, "when": "series" }),
+            ),
             pips(&t("cmp.n.pips1"), 1, 1076.0, by + 88.0, json!({ "when": "series" })),
         ]);
         // boost des joueurs, une colonne par équipe
@@ -289,9 +326,18 @@ impl K<'_> {
             self.bx(&t("cmp.n.photoRing"), tx + 110.0, ty + 16.0, 82.0, 82.0, json!({ "fill": "event", "fillOpacity": 1, "radius": 41, "when": "target" })),
             json!({ "type": "image", "name": t("e.ibind.tgPhoto"), "bind": "tgPhoto", "x": n(tx + 113.0), "y": n(ty + 19.0), "w": 76, "h": 76, "radius": 38, "fit": "cover", "when": "target" }),
             val(&t("e.bind.tgName"), "tgName", tx + 208.0, ty + 20.0, 200.0, 42.0, json!({ "size": 34, "align": "left", "fit": true, "when": "target" })),
-            val(&t("e.bind.tgTeam"), "tgTeam", tx + 208.0, ty + 64.0, 200.0, 22.0, json!({ "size": 15, "weight": 800, "spacing": 2.4, "upper": true, "color": "event", "align": "left", "fit": true, "when": "target" })),
+            val(
+                &t("e.bind.tgTeam"),
+                "tgTeam",
+                tx + 208.0,
+                ty + 64.0,
+                200.0,
+                22.0,
+                json!({ "size": 15, "weight": 800, "spacing": 2.4, "upper": true, "color": "event", "align": "left", "fit": true, "when": "target" }),
+            ),
         ];
-        for (i, (bind, cap)) in [("tgScore", "c.score"), ("tgGoals", "c.goals"), ("tgAssists", "c.assists"), ("tgSaves", "c.saves"), ("tgShots", "c.shots"), ("tgDemos", "c.demos")].iter().enumerate() {
+        for (i, (bind, cap)) in [("tgScore", "c.score"), ("tgGoals", "c.goals"), ("tgAssists", "c.assists"), ("tgSaves", "c.saves"), ("tgShots", "c.shots"), ("tgDemos", "c.demos")].iter().enumerate()
+        {
             target.extend(stat(i as f64, bind, &t(cap)));
         }
         // bannière de but, sous le tableau des scores
@@ -411,9 +457,11 @@ mod tests {
                     assert!(compose::types_for(kind).contains(&e["type"].as_str().unwrap()), "{kind} {}", e["type"]);
                     for k in ["color", "fill", "borderColor"] {
                         if let Some(c) = e.get(k).and_then(Value::as_str)
-                            && compose::TOKENS.contains(&c) && !["win", "loss", "ot", "white", "black", "auto"].contains(&c) {
-                                assert!(compose::tokens_for(kind).contains(&c), "{kind} : couleur {c}");
-                            }
+                            && compose::TOKENS.contains(&c)
+                            && !["win", "loss", "ot", "white", "black", "auto"].contains(&c)
+                        {
+                            assert!(compose::tokens_for(kind).contains(&c), "{kind} : couleur {c}");
+                        }
                     }
                     assert!(compose::when_for(kind).contains(&e["when"].as_str().unwrap()), "{kind} {}", e["when"]);
                     assert!(fits(e, &c), "{kind} : « {} » tient dans la toile", e["name"]);

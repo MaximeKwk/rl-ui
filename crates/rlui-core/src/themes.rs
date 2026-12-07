@@ -211,9 +211,10 @@ impl ThemeManager {
         let mut sounds = Map::new();
         for t in SOUND_TYPES {
             if let Some(rel) = safe_rel_v(meta.get("sounds").and_then(|s| s.get(*t)))
-                && files.contains(&rel) {
-                    sounds.insert((*t).into(), Value::from(rel));
-                }
+                && files.contains(&rel)
+            {
+                sounds.insert((*t).into(), Value::from(rel));
+            }
         }
         // traductions facultatives : "translations": { "fr": { "name": …, "description": … } }
         let loc = meta.get("translations").and_then(|t| t.get(crate::i18n::lang().code())).filter(|l| truthy(Some(l))).unwrap_or(&empty);
@@ -235,9 +236,8 @@ impl ThemeManager {
             }
         }
         let first = |vals: &[Option<&Value>], def: &str| vals.iter().find(|v| truthy(**v)).map_or_else(|| def.to_owned(), |v| to_js_string(*v));
-        let compose = composed.as_ref().filter(|c| truthy(c.get("counter"))).map(|c| {
-            Value::Object(compose::KINDS.iter().filter(|k| truthy(c.get(**k))).map(|k| ((*k).to_owned(), c[*k].clone())).collect())
-        });
+        let compose =
+            composed.as_ref().filter(|c| truthy(c.get("counter"))).map(|c| Value::Object(compose::KINDS.iter().filter(|k| truthy(c.get(**k))).map(|k| ((*k).to_owned(), c[*k].clone())).collect()));
         Some(ThemeInfo {
             format: if is_composed { theme_format::FORMAT } else { 1 },
             problem,
@@ -268,9 +268,10 @@ impl ThemeManager {
             for d in entries.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
                 let id = d.file_name().to_string_lossy().into_owned();
                 if let Some(m) = self.meta(&d.path(), &id, builtin)
-                    && (builtin || !out.iter().any(|t| t.id == m.id)) {
-                        out.push(m);
-                    }
+                    && (builtin || !out.iter().any(|t| t.id == m.id))
+                {
+                    out.push(m);
+                }
             }
         }
         out.sort_by(|a, b| {
@@ -583,9 +584,10 @@ impl ThemeManager {
             }
         });
         if let Ok(mut w) = w
-            && w.watch(&self.user_dir, notify::RecursiveMode::Recursive).is_ok() {
-                *self.watcher.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
-            }
+            && w.watch(&self.user_dir, notify::RecursiveMode::Recursive).is_ok()
+        {
+            *self.watcher.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
+        }
     }
 
     pub fn stop(&self) {

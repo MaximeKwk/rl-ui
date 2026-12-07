@@ -49,11 +49,7 @@ impl Serialize for Num {
         if !x.is_finite() {
             return s.serialize_unit(); // JSON.stringify(NaN) = null
         }
-        if x.fract() == 0.0 && x.abs() < 9.007_199_254_740_992e15 {
-            s.serialize_i64(x as i64)
-        } else {
-            s.serialize_f64(x)
-        }
+        if x.fract() == 0.0 && x.abs() < 9.007_199_254_740_992e15 { s.serialize_i64(x as i64) } else { s.serialize_f64(x) }
     }
 }
 
@@ -251,10 +247,7 @@ pub fn local_when(at: i64, now: i64) -> String {
 
 /// Heure actuelle en millisecondes depuis 1970 (`Date.now()`).
 pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
 /// Jours depuis 1970 → (année, mois, jour) — algorithme de H. Hinnant (calendrier grégorien proleptique).

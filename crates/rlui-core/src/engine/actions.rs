@@ -338,10 +338,7 @@ impl Core {
             return err(tr!("s.dg.already"));
         }
         let p = player.and_then(|i| usize::try_from(i).ok()).and_then(|i| e.at("draft.players").as_array()?.get(i).cloned());
-        let choice = Choice {
-            player: p.as_ref().map(|p| js_string(p.at("key"))),
-            result: result.filter(|r| *r == "W" || *r == "L").map(str::to_owned),
-        };
+        let choice = Choice { player: p.as_ref().map(|p| js_string(p.at("key"))), result: result.filter(|r| *r == "W" || *r == "L").map(str::to_owned) };
         let Some(mut record) = Snapshot::from_value(e.at("draft")).and_then(|snap| build_record(&snap, &choice)) else {
             return err(tr!("s.dg.missing"));
         };

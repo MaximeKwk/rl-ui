@@ -98,11 +98,7 @@ pub fn to_js_string(v: Option<&Value>) -> String {
         Some(Value::Bool(b)) => b.to_string(),
         Some(Value::Number(n)) => js_num_str(n.as_f64().unwrap_or(f64::NAN)),
         Some(Value::String(s)) => s.clone(),
-        Some(Value::Array(a)) => a
-            .iter()
-            .map(|x| if x.is_null() { String::new() } else { to_js_string(Some(x)) })
-            .collect::<Vec<_>>()
-            .join(","),
+        Some(Value::Array(a)) => a.iter().map(|x| if x.is_null() { String::new() } else { to_js_string(Some(x)) }).collect::<Vec<_>>().join(","),
         Some(Value::Object(_)) => "[object Object]".into(),
     }
 }

@@ -170,88 +170,83 @@ impl App {
                     "rm" => p.faint,
                     _ => p.ot,
                 };
-                egui::Frame::new()
-                    .fill(p.raised)
-                    .stroke(Stroke::new(1.0, p.line))
-                    .corner_radius(CornerRadius::same(12))
-                    .inner_margin(egui::Margin::symmetric(14, 10))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let r = ui.max_rect();
-                        ui.painter().rect_filled(egui::Rect::from_min_size(r.min - vec2(14.0, 10.0), vec2(3.0, r.height() + 20.0)), 2, color);
-                        ui.horizontal(|ui| {
-                            w::pill(ui, e.str_at("label"), color);
-                            ui.label(RichText::new(e.str_at("mode")).family(family(SEMI)).size(13.5));
-                            let sc = score_txt(e);
-                            if !sc.is_empty() {
-                                ui.label(RichText::new(sc).size(12.5).color(p.muted));
-                            }
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.label(small(e.str_at("when")));
-                            });
-                        });
-                        ui.label(RichText::new(e.str_at("why")).size(13.0));
-                        if !e.str_at("warn").is_empty() {
-                            ui.label(RichText::new(e.str_at("warn")).size(12.5).color(p.ot));
+                egui::Frame::new().fill(p.raised).stroke(Stroke::new(1.0, p.line)).corner_radius(CornerRadius::same(12)).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let r = ui.max_rect();
+                    ui.painter().rect_filled(egui::Rect::from_min_size(r.min - vec2(14.0, 10.0), vec2(3.0, r.height() + 20.0)), 2, color);
+                    ui.horizontal(|ui| {
+                        w::pill(ui, e.str_at("label"), color);
+                        ui.label(RichText::new(e.str_at("mode")).family(family(SEMI)).size(13.5));
+                        let sc = score_txt(e);
+                        if !sc.is_empty() {
+                            ui.label(RichText::new(sc).size(12.5).color(p.muted));
                         }
-                        let needs: Vec<&str> = e["needs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-                        if e.truthy_at("canFix") {
-                            ui.add_space(4.0);
-                            ui.horizontal_wrapped(|ui| {
-                                if needs.contains(&"player") {
-                                    let cur = self.diag.players.get(&id).copied();
-                                    let players = e["players"].as_array().cloned().unwrap_or_default();
-                                    let shown = cur.and_then(|i| players.iter().find(|pl| pl["i"].as_i64() == Some(i))).map_or_else(|| tx!("d.dg.who"), |pl| pl.str_at("name").to_owned());
-                                    egui::ComboBox::from_id_salt(("dg-who", &id)).selected_text(shown).width(180.0).truncate().show_ui(ui, |ui| {
-                                        for team in [0i64, 1] {
-                                            let ps: Vec<&Value> = players.iter().filter(|pl| pl["team"].as_i64() == Some(team)).collect();
-                                            if ps.is_empty() {
-                                                continue;
-                                            }
-                                            ui.label(small(tx!(if team == 0 { "team.blue" } else { "team.orange" })));
-                                            for pl in ps {
-                                                let i = pl["i"].as_i64().unwrap_or(-1);
-                                                if ui.selectable_label(cur == Some(i), pl.str_at("name")).clicked() {
-                                                    self.diag.players.insert(id.clone(), i);
-                                                }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(small(e.str_at("when")));
+                        });
+                    });
+                    ui.label(RichText::new(e.str_at("why")).size(13.0));
+                    if !e.str_at("warn").is_empty() {
+                        ui.label(RichText::new(e.str_at("warn")).size(12.5).color(p.ot));
+                    }
+                    let needs: Vec<&str> = e["needs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                    if e.truthy_at("canFix") {
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if needs.contains(&"player") {
+                                let cur = self.diag.players.get(&id).copied();
+                                let players = e["players"].as_array().cloned().unwrap_or_default();
+                                let shown = cur.and_then(|i| players.iter().find(|pl| pl["i"].as_i64() == Some(i))).map_or_else(|| tx!("d.dg.who"), |pl| pl.str_at("name").to_owned());
+                                egui::ComboBox::from_id_salt(("dg-who", &id)).selected_text(shown).width(180.0).truncate().show_ui(ui, |ui| {
+                                    for team in [0i64, 1] {
+                                        let ps: Vec<&Value> = players.iter().filter(|pl| pl["team"].as_i64() == Some(team)).collect();
+                                        if ps.is_empty() {
+                                            continue;
+                                        }
+                                        ui.label(small(tx!(if team == 0 { "team.blue" } else { "team.orange" })));
+                                        for pl in ps {
+                                            let i = pl["i"].as_i64().unwrap_or(-1);
+                                            if ui.selectable_label(cur == Some(i), pl.str_at("name")).clicked() {
+                                                self.diag.players.insert(id.clone(), i);
                                             }
                                         }
-                                    });
-                                }
-                                let player = self.diag.players.get(&id).copied();
-                                let blocked = needs.contains(&"player") && player.is_none();
-                                let mut go = |res: Option<&'static str>| count = Some((id.clone(), player, res));
-                                if needs.contains(&"result") {
-                                    if w::button_small(ui, &tx!("d.dg.asWin")).clicked() {
-                                        go(Some("W"));
                                     }
-                                    if w::button_small(ui, &tx!("d.dg.asLoss")).clicked() {
-                                        go(Some("L"));
-                                    }
-                                } else if w::primary_small(ui, &tx!(if e.truthy_at("leftDraft") { "d.dg.countLoss" } else { "d.dg.count" })).clicked() {
-                                    go(None);
-                                }
-                                if blocked && count.as_ref().is_some_and(|(cid, _, _)| *cid == id) {
-                                    count = None;
-                                    self.toast_err(tx!("d.dg.pickFirst"));
-                                }
-                            });
-                        } else if !e.str_at("warn").is_empty() && e.truthy_at("recorded") {
-                            ui.add_space(4.0);
-                            if w::button_small(ui, &tx!("d.dg.remove")).clicked() {
-                                remove = Some(id.clone());
+                                });
                             }
+                            let player = self.diag.players.get(&id).copied();
+                            let blocked = needs.contains(&"player") && player.is_none();
+                            let mut go = |res: Option<&'static str>| count = Some((id.clone(), player, res));
+                            if needs.contains(&"result") {
+                                if w::button_small(ui, &tx!("d.dg.asWin")).clicked() {
+                                    go(Some("W"));
+                                }
+                                if w::button_small(ui, &tx!("d.dg.asLoss")).clicked() {
+                                    go(Some("L"));
+                                }
+                            } else if w::primary_small(ui, &tx!(if e.truthy_at("leftDraft") { "d.dg.countLoss" } else { "d.dg.count" })).clicked() {
+                                go(None);
+                            }
+                            if blocked && count.as_ref().is_some_and(|(cid, _, _)| *cid == id) {
+                                count = None;
+                                self.toast_err(tx!("d.dg.pickFirst"));
+                            }
+                        });
+                    } else if !e.str_at("warn").is_empty() && e.truthy_at("recorded") {
+                        ui.add_space(4.0);
+                        if w::button_small(ui, &tx!("d.dg.remove")).clicked() {
+                            remove = Some(id.clone());
                         }
-                        let trace = e["trace"].as_array().cloned().unwrap_or_default();
-                        if !trace.is_empty() {
-                            egui::CollapsingHeader::new(RichText::new(tx!("d.dg.trace")).size(12.5)).id_salt(("dg-trace", &id)).show(ui, |ui| {
-                                ui.label(small(tx!("d.dg.traceHelp")));
-                                let lines: Vec<String> = trace.iter().map(|l| format!("{:>6.1} s  {}", l["t"].as_f64().unwrap_or(0.0), l.str_at("text"))).collect();
-                                let mut txt = lines.join("\n");
-                                ui.add(egui::TextEdit::multiline(&mut txt).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).interactive(false).desired_rows(lines.len().min(14)));
-                            });
-                        }
-                    });
+                    }
+                    let trace = e["trace"].as_array().cloned().unwrap_or_default();
+                    if !trace.is_empty() {
+                        egui::CollapsingHeader::new(RichText::new(tx!("d.dg.trace")).size(12.5)).id_salt(("dg-trace", &id)).show(ui, |ui| {
+                            ui.label(small(tx!("d.dg.traceHelp")));
+                            let lines: Vec<String> = trace.iter().map(|l| format!("{:>6.1} s  {}", l["t"].as_f64().unwrap_or(0.0), l.str_at("text"))).collect();
+                            let mut txt = lines.join("\n");
+                            ui.add(egui::TextEdit::multiline(&mut txt).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).interactive(false).desired_rows(lines.len().min(14)));
+                        });
+                    }
+                });
                 ui.add_space(8.0);
             }
         });

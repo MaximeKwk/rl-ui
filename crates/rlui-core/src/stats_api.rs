@@ -35,12 +35,7 @@ struct Timing {
     handshake: Duration,
 }
 
-const TIMING: Timing = Timing {
-    retry: Duration::from_millis(2000),
-    live_timeout: Duration::from_millis(6000),
-    tick: Duration::from_millis(1000),
-    handshake: Duration::from_millis(4000),
-};
+const TIMING: Timing = Timing { retry: Duration::from_millis(2000), live_timeout: Duration::from_millis(6000), tick: Duration::from_millis(1000), handshake: Duration::from_millis(4000) };
 
 /// Keep-alive TCP (`setKeepAlive(true, 5000)` en v2).
 const KEEPALIVE: Duration = Duration::from_millis(5000);
@@ -265,8 +260,7 @@ impl Inner {
     }
 
     fn status(&self) -> StatsApiStatus {
-        let connected: Vec<Transport> =
-            Transport::ALL.into_iter().filter(|k| self.cands[k.idx()].as_ref().is_some_and(|c| c.connected)).collect();
+        let connected: Vec<Transport> = Transport::ALL.into_iter().filter(|k| self.cands[k.idx()].as_ref().is_some_and(|c| c.connected)).collect();
         let state = if !self.running {
             ApiState::Off
         } else if self.active.is_some() && self.last_message.is_some_and(|t| t.elapsed() < self.timing.live_timeout) {
@@ -548,12 +542,7 @@ mod tests {
     use tokio::sync::mpsc::error::TryRecvError;
     use tokio_tungstenite::WebSocketStream;
 
-    const FAST: Timing = Timing {
-        retry: Duration::from_millis(200),
-        live_timeout: Duration::from_millis(600),
-        tick: Duration::from_millis(100),
-        handshake: Duration::from_millis(800),
-    };
+    const FAST: Timing = Timing { retry: Duration::from_millis(200), live_timeout: Duration::from_millis(600), tick: Duration::from_millis(100), handshake: Duration::from_millis(800) };
     const WAIT: Duration = Duration::from_secs(5);
     /// Ports du jeu et de la v2 : jamais utilisés par les tests.
     const RESERVED: [u16; 3] = [5757, 49123, 49124];
@@ -731,10 +720,7 @@ mod tests {
         let msgs: Vec<&str> = events.iter().filter_map(msg_event).collect();
         assert!(!msgs.is_empty() && msgs.iter().all(|m| *m == kind.as_str()), "{msgs:?}");
         // le transport gagnant délivre tous ses messages, dans l'ordre
-        let order: Vec<i64> = events
-            .iter()
-            .filter_map(|e| if let StatsApiEvent::Message(m) = e { m.data["i"].as_i64() } else { None })
-            .collect();
+        let order: Vec<i64> = events.iter().filter_map(|e| if let StatsApiEvent::Message(m) = e { m.data["i"].as_i64() } else { None }).collect();
         assert_eq!(order, (0..N as i64).collect::<Vec<_>>());
         drop(c);
     }

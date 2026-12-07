@@ -275,30 +275,11 @@ fn score_of(scores: &[i64; 2], team: i64) -> Option<i64> {
 
 /// Remplit les stats des joueurs et le MVP d'un enregistrement à partir d'une photo de partie.
 pub fn fill_players(record: &mut MatchRecord, snap: &Snapshot, me: &SnapPlayer) {
-    record.me = Some(MeStats {
-        name: me.name.clone(),
-        id: Some(me.id.clone()),
-        score: me.score,
-        goals: me.goals,
-        assists: me.assists,
-        saves: me.saves,
-        shots: me.shots,
-        demos: me.demos,
-    });
+    record.me = Some(MeStats { name: me.name.clone(), id: Some(me.id.clone()), score: me.score, goals: me.goals, assists: me.assists, saves: me.saves, shots: me.shots, demos: me.demos });
     let players: Vec<PlayerLine> = snap
         .players
         .iter()
-        .map(|p| PlayerLine {
-            name: p.name.clone(),
-            team: p.team,
-            score: p.score,
-            goals: p.goals,
-            assists: p.assists,
-            saves: p.saves,
-            shots: p.shots,
-            is_me: p.key == me.key,
-            left: p.left,
-        })
+        .map(|p| PlayerLine { name: p.name.clone(), team: p.team, score: p.score, goals: p.goals, assists: p.assists, saves: p.saves, shots: p.shots, is_me: p.key == me.key, left: p.left })
         .collect();
     // MVP = meilleur score de l'équipe gagnante (ou annoncé par le jeu pour le joueur reconnu pendant la partie)
     let mut mvp = snap.mvp_feed && snap.me_key.as_deref() == Some(me.key.as_str());
@@ -571,21 +552,7 @@ struct Player {
 
 impl Player {
     fn new(key: String) -> Player {
-        Player {
-            key,
-            name: String::new(),
-            id: String::new(),
-            team: 0,
-            shortcut: None,
-            score: 0,
-            goals: 0,
-            shots: 0,
-            assists: 0,
-            saves: 0,
-            touches: 0,
-            demos: 0,
-            left: false,
-        }
+        Player { key, name: String::new(), id: String::new(), team: 0, shortcut: None, score: 0, goals: 0, shots: 0, assists: 0, saves: 0, touches: 0, demos: 0, left: false }
     }
     fn snap(&self) -> SnapPlayer {
         SnapPlayer {
@@ -673,10 +640,7 @@ impl Match {
             playlist_id,
             playlist_from_api: false,
             arena: String::new(),
-            teams: vec![
-                Team { num: 0, name: tr!("team.blue"), score: 0, color: String::new() },
-                Team { num: 1, name: tr!("team.orange"), score: 0, color: String::new() },
-            ],
+            teams: vec![Team { num: 0, name: tr!("team.blue"), score: 0, color: String::new() }, Team { num: 1, name: tr!("team.orange"), score: 0, color: String::new() }],
             goal_count: [0, 0],
             time: None,
             first_time: None,
@@ -739,7 +703,13 @@ impl Match {
 
     fn leader(&self) -> Option<i64> {
         let [a, b] = self.scores();
-        if a == b { None } else if a > b { Some(0) } else { Some(1) }
+        if a == b {
+            None
+        } else if a > b {
+            Some(0)
+        } else {
+            Some(1)
+        }
     }
 
     fn team_by_name(&self, name: &str) -> Option<i64> {
@@ -1016,9 +986,7 @@ impl Tracker {
                 if !replace && m.ended && guid.is_none() && m.guid.is_none() && created {
                     replace = true;
                 }
-                if !replace
-                    && let (Some(g), None) = (guid, &m.guid)
-                {
+                if !replace && let (Some(g), None) = (guid, &m.guid) {
                     m.guid = Some(g.to_owned());
                 }
                 replace
@@ -1278,9 +1246,9 @@ impl Tracker {
         }
         let empty = Map::new();
         let target = obj(d.get("MainTarget")).unwrap_or(&empty);
-        let hit = m.me_player().is_some_and(|me| {
-            target.get("Name").and_then(Value::as_str) == Some(me.name.as_str()) && num_i(target.get("TeamNum")) == me.team && name.to_ascii_lowercase().contains("mvp")
-        });
+        let hit = m
+            .me_player()
+            .is_some_and(|me| target.get("Name").and_then(Value::as_str) == Some(me.name.as_str()) && num_i(target.get("TeamNum")) == me.team && name.to_ascii_lowercase().contains("mvp"));
         if hit {
             m.mvp_feed = true;
             if m.record.is_some() {
@@ -1365,13 +1333,7 @@ impl Tracker {
                 identity_state: if m.me.is_some() { "ok" } else { m.identity_state },
                 needs_identity: m.me.is_none() && m.identity_state == "unknown" && !m.players.is_empty() && (!m.ended || m.pending_result.is_some()),
                 players,
-                result: m.record.as_ref().map(|r| LiveResult {
-                    result: r.result.clone(),
-                    score_for: r.score_for,
-                    score_against: r.score_against,
-                    overtime: r.overtime,
-                    abandon: r.abandon,
-                }),
+                result: m.record.as_ref().map(|r| LiveResult { result: r.result.clone(), score_for: r.score_for, score_against: r.score_against, overtime: r.overtime, abandon: r.abandon }),
             }),
         }
     }
@@ -1521,9 +1483,7 @@ impl Core {
         }
         let acct = cx.account().filter(|a| !a.id.is_empty()).cloned();
         let ident = cx.settings().at("identity");
-        let list = |k: &str| -> Vec<String> {
-            ident.get(k).and_then(Value::as_array).map(|a| a.iter().filter(|v| truthy(v)).map(|v| js_string(Some(v))).collect()).unwrap_or_default()
-        };
+        let list = |k: &str| -> Vec<String> { ident.get(k).and_then(Value::as_array).map(|a| a.iter().filter(|v| truthy(v)).map(|v| js_string(Some(v))).collect()).unwrap_or_default() };
         let known = list("knownIds");
         let names: Vec<String> = list("names").iter().map(|n| norm(n)).filter(|n| !n.is_empty()).collect();
         let use_camera = ident.truthy_at("useCameraTarget");
@@ -1685,12 +1645,7 @@ impl Core {
         let me = snap.me_key.as_ref().and_then(|k| snap.players.iter().find(|p| &p.key == k));
         let account_real = cx.account().is_some_and(|a| is_real_id(&a.id));
         let label = if outcome == "counted" {
-            format!(
-                "counted {}{}{}",
-                o.result.as_deref().unwrap_or("null"),
-                if snap.abandon { " (left)" } else { "" },
-                if o.corrected { " (replaces the leave)" } else { "" }
-            )
+            format!("counted {}{}{}", o.result.as_deref().unwrap_or("null"), if snap.abandon { " (left)" } else { "" }, if o.corrected { " (replaces the leave)" } else { "" })
         } else {
             format!("not counted ({code})")
         };

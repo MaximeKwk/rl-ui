@@ -334,20 +334,17 @@ pub fn caster_view(c: &Value) -> Option<CasterView> {
         })
         .collect();
     players.sort_by_key(|p| p.team);
-    let target = (o["showTarget"] == Value::Bool(true) && !replay && !ended)
-        .then(|| players_v.iter().find(|p| !target_key.is_empty() && p["key"].as_str() == Some(target_key)))
-        .flatten()
-        .map(|p| {
-            let t = (num(&p["team"]) as usize).min(1);
-            let st = |k: &str, l: &str| (num(&p[k]) as i64, tr!(l));
-            TargetView {
-                name: p["name"].as_str().unwrap_or("").to_owned(),
-                team: t,
-                team_name: teams[t].name.clone(),
-                boost: num(&p["boost"]).round().clamp(0.0, 100.0) as i64,
-                stats: vec![st("score", "c.score"), st("goals", "c.goals"), st("assists", "c.assists"), st("saves", "c.saves"), st("shots", "c.shots"), st("demos", "c.demos")],
-            }
-        });
+    let target = (o["showTarget"] == Value::Bool(true) && !replay && !ended).then(|| players_v.iter().find(|p| !target_key.is_empty() && p["key"].as_str() == Some(target_key))).flatten().map(|p| {
+        let t = (num(&p["team"]) as usize).min(1);
+        let st = |k: &str, l: &str| (num(&p[k]) as i64, tr!(l));
+        TargetView {
+            name: p["name"].as_str().unwrap_or("").to_owned(),
+            team: t,
+            team_name: teams[t].name.clone(),
+            boost: num(&p["boost"]).round().clamp(0.0, 100.0) as i64,
+            stats: vec![st("score", "c.score"), st("goals", "c.goals"), st("assists", "c.assists"), st("saves", "c.saves"), st("shots", "c.shots"), st("demos", "c.demos")],
+        }
+    });
     if o["showBoosts"] != Value::Bool(true) {
         players.clear();
     }

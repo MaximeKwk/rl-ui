@@ -194,15 +194,7 @@ impl Default for Overlay {
 
 impl Overlay {
     pub fn new() -> Overlay {
-        Overlay {
-            shared: Arc::new(Mutex::new(Shared::default())),
-            status: IngameStatus::Hidden(HiddenReason::Disabled),
-            open: false,
-            hwnd: 0,
-            placed: None,
-            last_record: None,
-            last_scores: None,
-        }
+        Overlay { shared: Arc::new(Mutex::new(Shared::default())), status: IngameStatus::Hidden(HiddenReason::Disabled), open: false, hwnd: 0, placed: None, last_record: None, last_scores: None }
     }
 
     /// Dernier statut calculé.
@@ -389,8 +381,8 @@ pub fn find_overlay_window() -> Option<isize> {
 fn place_window(hwnd: isize, rect: (i32, i32, i32, i32), visible: bool) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindow, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindow, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     let hwnd = HWND(hwnd as *mut _);
     unsafe {

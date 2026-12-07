@@ -70,11 +70,7 @@ fn time_hms(d: &chrono::DateTime<Local>) -> String {
 
 /// `toLocaleString` (`07/12/2026 14:07:33` / `12/7/2026, 2:07:33 PM`).
 fn date_time(d: &chrono::DateTime<Local>) -> String {
-    if i18n::lang() == Lang::Fr {
-        format!("{:02}/{:02}/{} {}", d.day(), d.month(), d.year(), time_hms(d))
-    } else {
-        format!("{}/{}/{}, {}", d.month(), d.day(), d.year(), time_hms(d))
-    }
+    if i18n::lang() == Lang::Fr { format!("{:02}/{:02}/{} {}", d.day(), d.month(), d.year(), time_hms(d)) } else { format!("{}/{}/{}, {}", d.month(), d.day(), d.year(), time_hms(d)) }
 }
 
 /// « 14:07 » aujourd'hui, « 08/10 14:07 » sinon (`''` sans date).
@@ -302,7 +298,11 @@ pub fn entry_view(core: &DiagCore, e: &Value, trace: bool) -> Value {
     let open = skipped && fixed.is_none() && draft.is_some();
     let why = why_text(core, e);
     let players: Vec<Value> = if open {
-        draft.and_then(|d| d.get("players")).and_then(Value::as_array).map(|ps| ps.iter().enumerate().map(|(i, p)| json!({ "i": i, "name": p.get("name"), "team": p.get("team") })).collect()).unwrap_or_default()
+        draft
+            .and_then(|d| d.get("players"))
+            .and_then(Value::as_array)
+            .map(|ps| ps.iter().enumerate().map(|(i, p)| json!({ "i": i, "name": p.get("name"), "team": p.get("team") })).collect())
+            .unwrap_or_default()
     } else {
         vec![]
     };
@@ -431,7 +431,8 @@ pub fn report(core: &DiagCore) -> String {
     l.push(String::new());
     l.push(format!("== {} ==", tr!("s.dg.reportSettings")));
     l.push(format!("paused={} · abandonAsLoss={} · autoResetHours={}", b(s.get("paused")), js(s.get("abandonAsLoss")), js(s.pointer("/session/autoResetHours"))));
-    let counting = s.get("counting").and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| format!("{k}={}", if truthy(Some(v)) { 1 } else { 0 })).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    let counting =
+        s.get("counting").and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| format!("{k}={}", if truthy(Some(v)) { 1 } else { 0 })).collect::<Vec<_>>().join(" ")).unwrap_or_default();
     l.push(format!("counting: {counting}"));
     let len = |p: &str| s.pointer(p).and_then(Value::as_array).map_or(0, Vec::len);
     l.push(format!("identity: names={} knownIds={} camera={}", len("/identity/names"), len("/identity/knownIds"), b(s.pointer("/identity/useCameraTarget"))));

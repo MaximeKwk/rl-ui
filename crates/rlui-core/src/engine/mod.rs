@@ -15,7 +15,6 @@ pub use run::{Engine, EngineConfig};
 
 use crate::caster::{CasterFeed, CasterOut};
 use crate::caster_assets::CasterAssets;
-use crate::themes::{ThemeEvent, ThemeManager};
 use crate::hub::{Filter, Hub};
 use crate::journal;
 use crate::mmr::{MmrTracker, MmrUpdate};
@@ -27,6 +26,7 @@ use crate::stats::{self, Stats};
 use crate::stats_api::{ApiState, StatsApiClient, StatsApiEvent, StatsApiOpts, StatsApiStatus, Transport};
 use crate::store::Store;
 use crate::text_export::{TextExporter, render_template};
+use crate::themes::{ThemeEvent, ThemeManager};
 use crate::tr;
 use crate::tracker::{Before, Ctx, Tracker, TrackerEvent};
 use crate::util::{JsonExt, js_number, js_round, js_string, new_uuid, num_value, truthy};
@@ -529,11 +529,7 @@ impl Core {
                 TrackerEvent::Live => self.changed(),
                 TrackerEvent::Log(m) => self.log(m, "info"),
                 TrackerEvent::Identity(i) => {
-                    let via = if ["account", "known", "name", "camera", "manual"].contains(&i.via.as_str()) {
-                        tr!(&format!("s.via.{}", i.via))
-                    } else {
-                        i.via.clone()
-                    };
+                    let via = if ["account", "known", "name", "camera", "manual"].contains(&i.via.as_str()) { tr!(&format!("s.via.{}", i.via)) } else { i.via.clone() };
                     self.log(tr!("s.playing", n = i.name, v = via), "info");
                 }
                 TrackerEvent::Session => {
@@ -589,9 +585,7 @@ impl Core {
         self.stats_changed();
         let Some(r) = self.store.get_match(id).cloned() else { return };
         let st = self.session_stats().clone();
-        let mmr_txt = r.mmr.as_ref().map_or(String::new(), |m| {
-            format!(" · MMR ≈ {}{}", if m.delta.0 > 0.0 { "+" } else { "" }, crate::util::js_num_str(js_round(m.delta.0)))
-        });
+        let mmr_txt = r.mmr.as_ref().map_or(String::new(), |m| format!(" · MMR ≈ {}{}", if m.delta.0 > 0.0 { "+" } else { "" }, crate::util::js_num_str(js_round(m.delta.0))));
         let msg = tr!(
             "s.result",
             r = tr!(if r.is_win() { "s.win" } else { "s.loss" }),
@@ -630,13 +624,8 @@ impl Core {
         self.stats_changed();
         let Some(r) = self.store.get_match(id).cloned() else { return };
         let st = self.session_stats().clone();
-        let msg = tr!(
-            "s.dg.correctedLog",
-            r = tr!(if r.is_win() { "s.win" } else { "s.loss" }),
-            ot = if r.overtime { tr!("s.inOt") } else { String::new() },
-            s = score_pair(&r),
-            pl = playlists::label(&r),
-        );
+        let msg =
+            tr!("s.dg.correctedLog", r = tr!(if r.is_win() { "s.win" } else { "s.loss" }), ot = if r.overtime { tr!("s.inOt") } else { String::new() }, s = score_pair(&r), pl = playlists::label(&r),);
         self.log(msg, if r.is_win() { "win" } else { "loss" });
         // la défaite n'est pas annoncée deux fois si l'abandon l'avait déjà été
         if r.result != before.result || !self.store.settings().truthy_at("alerts.alertOnAbandon") {

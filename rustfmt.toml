@@ -1,0 +1,4 @@
+# Style du dépôt : lignes longues (jusqu'à 200 colonnes), appels et structures gardés sur une ligne tant qu'ils tiennent.
+# Vérifié par la CI (cargo fmt --all --check).
+max_width = 200
+use_small_heuristics = "Max"

@@ -294,11 +294,7 @@ impl MmrData {
         let Some(o) = v.as_object() else { return MmrData::default() };
         MmrData {
             samples: o.get("samples").and_then(Value::as_array).map(|a| a.iter().filter_map(Sample::from_value).collect()).unwrap_or_default(),
-            last: o
-                .get("last")
-                .and_then(Value::as_object)
-                .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), Last::from_value(v)?))).collect())
-                .unwrap_or_default(),
+            last: o.get("last").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), Last::from_value(v)?))).collect()).unwrap_or_default(),
             pending: o.get("pending").and_then(Value::as_object).map(|m| m.iter().map(|(k, v)| (k.clone(), ids_of(v))).collect()).unwrap_or_default(),
             algo: o.get("algo").and_then(Value::as_f64).filter(|f| f.fract() == 0.0 && f.abs() < 9.007_199_254_740_992e15).map(|f| f as i64),
             extra: o.iter().filter(|(k, _)| !DATA_KEYS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect(),
@@ -451,15 +447,7 @@ impl MmrTracker {
         let tracked: Vec<usize> = (0..store.data.matches.len()).filter(|&i| store.data.matches[i].mmr.as_ref().is_some_and(|x| !x.key.is_empty())).collect();
         for &i in &tracked {
             if let Some(m) = store.data.matches[i].mmr.as_mut() {
-                *m = MatchMmr {
-                    key: std::mem::take(&mut m.key),
-                    playlist: m.playlist,
-                    before: None,
-                    after: None,
-                    delta: m.delta,
-                    status: "estimated".into(),
-                    learned: None,
-                };
+                *m = MatchMmr { key: std::mem::take(&mut m.key), playlist: m.playlist, before: None, after: None, delta: m.delta, status: "estimated".into(), learned: None };
             }
         }
         self.invalidate();
@@ -579,10 +567,7 @@ impl MmrTracker {
             let n = d.samples.len() - MAX_SAMPLES;
             d.samples.drain(..n);
         }
-        d.last.insert(
-            k.clone(),
-            Last { mmr: Num(s.mmr), mu: Some(Some(Num(s.mu))), tier: Some(s.tier), at, playlist: s.playlist, account_id: s.account_id.clone(), extra: None },
-        );
+        d.last.insert(k.clone(), Last { mmr: Num(s.mmr), mu: Some(Some(Num(s.mu))), tier: Some(s.tier), at, playlist: s.playlist, account_id: s.account_id.clone(), extra: None });
         let finder = Finder::scan();
         let (assigned, log) = match last {
             None => {
@@ -599,13 +584,8 @@ impl MmrTracker {
     /// Premier échantillon d'un mode : les parties plus anciennes ne pourront jamais être rattachées.
     fn drop_older_pending(&self, store: &mut Store, finder: &Finder, k: &str, at: i64) {
         let ms = &store.data.matches;
-        let keep: Vec<String> = store
-            .data
-            .mmr
-            .pending
-            .get(k)
-            .map(|ids| ids.iter().filter(|id| finder.find(ms, id).is_some_and(|i| ms[i].ended_at > at + SLACK_MS)).cloned().collect())
-            .unwrap_or_default();
+        let keep: Vec<String> =
+            store.data.mmr.pending.get(k).map(|ids| ids.iter().filter(|id| finder.find(ms, id).is_some_and(|i| ms[i].ended_at > at + SLACK_MS)).cloned().collect()).unwrap_or_default();
         store.data.mmr.pending.insert(k.to_owned(), keep);
     }
 
@@ -613,13 +593,7 @@ impl MmrTracker {
     /// s'il y a lieu, le message pour le journal.
     fn assign(&mut self, store: &mut Store, finder: &Finder, k: &str, delta: f64, before: f64, at: i64) -> (Vec<String>, Option<String>) {
         let ms = &store.data.matches;
-        let pend: Vec<usize> = store
-            .data
-            .mmr
-            .pending
-            .get(k)
-            .map(|ids| ids.iter().filter_map(|id| finder.find(ms, id)).filter(|&i| ms[i].mmr.is_some()).collect())
-            .unwrap_or_default();
+        let pend: Vec<usize> = store.data.mmr.pending.get(k).map(|ids| ids.iter().filter_map(|id| finder.find(ms, id)).filter(|&i| ms[i].mmr.is_some()).collect()).unwrap_or_default();
         let mut covered: Vec<usize> = pend.iter().copied().filter(|&i| ms[i].ended_at <= at + SLACK_MS).collect();
         covered.sort_by_key(|&i| ms[i].ended_at);
         let later: Vec<usize> = pend.iter().copied().filter(|&i| ms[i].ended_at > at + SLACK_MS).collect();
@@ -884,14 +858,7 @@ impl MmrTracker {
             .last
             .iter()
             .filter(|(k, _)| account_id.is_none_or(|a| account_of(k) == a))
-            .map(|(k, s)| Known {
-                key: k.to_owned(),
-                playlist: s.playlist,
-                name: playlists::describe(Some(s.playlist), true).name,
-                mmr: js_round(s.mmr.0) as i64,
-                at: s.at,
-                tier: s.tier,
-            })
+            .map(|(k, s)| Known { key: k.to_owned(), playlist: s.playlist, name: playlists::describe(Some(s.playlist), true).name, mmr: js_round(s.mmr.0) as i64, at: s.at, tier: s.tier })
             .collect();
         out.sort_by_key(|k| std::cmp::Reverse(k.at));
         out
@@ -983,17 +950,7 @@ mod tests {
             self.sample_in(value, at, 11)
         }
         fn sample_in(&mut self, value: f64, at: i64, playlist: i64) -> Option<MmrUpdate> {
-            let s = MmrSample {
-                account_id: ACC.into(),
-                account_name: "Nitro_42".into(),
-                playlist,
-                mu: (value - 100.0) / 20.0,
-                mmr: value,
-                tier: None,
-                party_size: None,
-                at: Some(at),
-                secs: None,
-            };
+            let s = MmrSample { account_id: ACC.into(), account_name: "Nitro_42".into(), playlist, mu: (value - 100.0) / 20.0, mmr: value, tier: None, party_size: None, at: Some(at), secs: None };
             self.mmr.on_sample(&mut self.store, &s)
         }
         fn mm(&self, id: &str) -> MatchMmr {
@@ -1245,17 +1202,7 @@ mod tests {
         assert_eq!(first.log, None);
         assert!(t.sample(1010.0, 1000).is_none(), "déjà traité (même date)");
         assert!(t.sample(1010.0, 900).is_none(), "déjà traité (plus ancienne)");
-        let mut s = MmrSample {
-            account_id: ACC.into(),
-            account_name: String::new(),
-            playlist: 11,
-            mu: 1.0,
-            mmr: 1.0,
-            tier: None,
-            party_size: None,
-            at: None,
-            secs: None,
-        };
+        let mut s = MmrSample { account_id: ACC.into(), account_name: String::new(), playlist: 11, mu: 1.0, mmr: 1.0, tier: None, party_size: None, at: None, secs: None };
         assert!(t.mmr.on_sample(&mut t.store, &s).is_none(), "sans date");
         s.at = Some(5000);
         s.mmr = f64::NAN;
@@ -1408,22 +1355,14 @@ mod tests {
         let k = "Steam|1|0|11";
         for (id, at, res) in [("a", 5000, "W"), ("b", 5000, "L"), ("c", 5000, "W"), ("d", 9000, "L")] {
             let mm = MatchMmr { key: k.into(), playlist: Some(11), delta: Num(0.0), status: "estimated".into(), ..Default::default() };
-            t.store.data.matches.push(MatchRecord {
-                id: id.into(),
-                ended_at: at,
-                result: res.into(),
-                playlist_id: Some(11),
-                mmr: Some(mm),
-                ..Default::default()
-            });
+            t.store.data.matches.push(MatchRecord { id: id.into(), ended_at: at, result: res.into(), playlist_id: Some(11), mmr: Some(mm), ..Default::default() });
         }
         let s = |mmr: f64, at: i64| Sample { key: k.into(), account_id: "Steam|1|0".into(), playlist: 11, mmr: Num(mmr), at, ..Default::default() };
         t.store.data.mmr.samples = vec![s(1000.0, 1000), s(1010.0, 5000)];
         t.store.data.mmr.algo = Some(2);
         let _t = MmrTracker::new(&mut t.store);
         assert_eq!(t.pending(k), Some(vec!["b".to_owned(), "a".to_owned(), "d".to_owned()]));
-        let st: Vec<(&str, &str, f64)> =
-            t.store.data.matches.iter().map(|m| (m.id.as_str(), m.mmr.as_ref().unwrap().status.as_str(), m.mmr.as_ref().unwrap().delta.0)).collect();
+        let st: Vec<(&str, &str, f64)> = t.store.data.matches.iter().map(|m| (m.id.as_str(), m.mmr.as_ref().unwrap().status.as_str(), m.mmr.as_ref().unwrap().delta.0)).collect();
         assert_eq!(st, vec![("a", "estimated", 10.0), ("b", "estimated", -10.0), ("c", "exact", 10.0), ("d", "estimated", -10.0)]);
     }
 

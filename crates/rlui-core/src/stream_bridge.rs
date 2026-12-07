@@ -232,10 +232,12 @@ impl Driver {
                 let scene = self.current_scene().await?;
                 if src.canvas
                     && let Ok(v) = self.request("GetVideoSettings", None).await
-                        && to_number(v.get("baseWidth")) > 0.0 && to_number(v.get("baseHeight")) > 0.0 {
-                            width = v["baseWidth"].clone();
-                            height = v["baseHeight"].clone();
-                        }
+                    && to_number(v.get("baseWidth")) > 0.0
+                    && to_number(v.get("baseHeight")) > 0.0
+                {
+                    width = v["baseWidth"].clone();
+                    height = v["baseHeight"].clone();
+                }
                 let settings = json!({ "url": src.url, "width": width, "height": height, "reroute_audio": src.audio });
                 let list = self.request("GetInputList", Some(json!({ "inputKind": "browser_source" }))).await?;
                 let exists = list.get("inputs").and_then(Value::as_array).is_some_and(|a| a.iter().any(|i| i.get("inputName").and_then(Value::as_str) == Some(src.name.as_str())));
@@ -414,7 +416,16 @@ impl Inner {
         self.set(st, "connecting", String::new());
         let kind = if self.software() == "streamlabs" { Kind::Streamlabs } else { Kind::Obs };
         let (out, out_rx) = unbounded_channel();
-        let d = Arc::new(Driver { id: self.ids.fetch_add(1, Ordering::SeqCst) + 1, kind, out, pending: Mutex::new(HashMap::new()), open: AtomicBool::new(false), next: AtomicU64::new(1), task: Mutex::new(None), version: Mutex::new(String::new()) });
+        let d = Arc::new(Driver {
+            id: self.ids.fetch_add(1, Ordering::SeqCst) + 1,
+            kind,
+            out,
+            pending: Mutex::new(HashMap::new()),
+            open: AtomicBool::new(false),
+            next: AtomicU64::new(1),
+            task: Mutex::new(None),
+            version: Mutex::new(String::new()),
+        });
         st.driver = Some(d.clone());
         let task = tokio::spawn(run(Arc::downgrade(self), d.clone(), s, out_rx));
         *lock(&d.task) = Some(task);
@@ -918,7 +929,10 @@ mod tests {
     fn empreinte_d_identification_obs() {
         // exemple de la documentation d.obs-websocket, vérifié avec le crypto de Node
         assert_ne!(obs_auth_string("secret", "sel", "defi"), obs_auth_string("faux", "sel", "defi"));
-        assert_eq!(obs_auth_string("supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=", "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="), "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4=");
+        assert_eq!(
+            obs_auth_string("supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=", "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="),
+            "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4="
+        );
     }
 
     #[tokio::test]
@@ -975,7 +989,12 @@ mod tests {
         assert!(wait_for(|| fake.lock().unwrap().active == "s1").await, "retour à la scène précédente");
         let list = b.list_scenes().await.unwrap();
         assert_eq!(list["current"], "Jeu");
-        let sc: Vec<String> = list["scenes"].as_array().unwrap().iter().map(|x| format!("{}:{}", x["name"].as_str().unwrap(), x["sources"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect::<Vec<_>>().join("+"))).collect();
+        let sc: Vec<String> = list["scenes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| format!("{}:{}", x["name"].as_str().unwrap(), x["sources"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect::<Vec<_>>().join("+")))
+            .collect();
         assert_eq!(sc, ["Jeu:Cam hype", "Victoire:"]);
         // l'état est aussi annoncé sur le canal
         let mut states = vec![];
@@ -1056,9 +1075,15 @@ mod tests {
         let (b, _rx) = bridge(&settings(json!({ "software": "streamlabs", "slPort": port, "slToken": "t" })));
         b.apply();
         assert!(wait_for(|| b.status().state == "connected").await);
-        let r = b.add_browser_source(&BrowserSource { name: "RL-UI Counter".into(), url: "http://127.0.0.1:5757/overlay/counter".into(), width: 1000.0, height: 220.0, ..Default::default() }).await.unwrap();
+        let r = b
+            .add_browser_source(&BrowserSource { name: "RL-UI Counter".into(), url: "http://127.0.0.1:5757/overlay/counter".into(), width: 1000.0, height: 220.0, ..Default::default() })
+            .await
+            .unwrap();
         assert_eq!(r["created"], true);
-        assert_eq!(fake.lock().unwrap().added, json!({ "name": "RL-UI Counter", "type": "browser_source", "settings": { "url": "http://127.0.0.1:5757/overlay/counter", "width": 1000, "height": 220 } }));
+        assert_eq!(
+            fake.lock().unwrap().added,
+            json!({ "name": "RL-UI Counter", "type": "browser_source", "settings": { "url": "http://127.0.0.1:5757/overlay/counter", "width": 1000, "height": 220 } })
+        );
         let r2 = b.add_browser_source(&BrowserSource { name: "Cam hype".into(), url: "http://x/".into(), width: 10.0, height: 10.0, ..Default::default() }).await.unwrap();
         assert_eq!(r2["created"], false);
         assert_eq!(fake.lock().unwrap().updated, json!({ "url": "http://x/", "width": 10, "height": 10 }));

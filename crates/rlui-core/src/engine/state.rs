@@ -69,9 +69,7 @@ impl Core {
     pub fn public_state(&self) -> Value {
         let live = self.tracker.live(&self.store);
         let s = self.store.settings();
-        let strip = |e: &SummaryEntry| {
-            json!({ "playlist": e.playlist, "name": e.name, "short": e.short, "current": e.current, "delta": e.delta, "games": e.games, "approx": e.approx })
-        };
+        let strip = |e: &SummaryEntry| json!({ "playlist": e.playlist, "name": e.name, "short": e.short, "current": e.current, "delta": e.delta, "games": e.games, "approx": e.approx });
         let mmr = self.mmr_summary(&live);
         let mut session = Map::new();
         session.insert("id".into(), Value::String(self.store.session().id.clone()));
@@ -115,11 +113,7 @@ impl Core {
         let sounds: Map<String, Value> = t.sounds.iter().map(|(ty, rel)| (ty.clone(), Value::String(format!("/themes/{}/{}?v={v_txt}", t.id, js_string(rel))))).collect();
         // un thème composé (éditeur) n'a pas de feuille de style : les overlays qu'il ne redessine pas
         // (alertes, récap…) prennent l'habillage du thème intégré qu'il désigne (« base »)
-        let look = if t.format == crate::theme_format::FORMAT {
-            t.base.as_deref().and_then(|b| self.themes.get(b)).or_else(|| self.themes.get(DEFAULT_THEME))
-        } else {
-            Some(t.clone())
-        };
+        let look = if t.format == crate::theme_format::FORMAT { t.base.as_deref().and_then(|b| self.themes.get(b)).or_else(|| self.themes.get(DEFAULT_THEME)) } else { Some(t.clone()) };
         let css = look.filter(|l| l.has_css).map(|l| format!("/themes/{}/theme.css?v={}", l.id, crate::util::js_num_str(js_round(self.themes.stamp(&l.id)))));
         Some(json!({
             "id": t.id,

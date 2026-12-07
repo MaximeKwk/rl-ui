@@ -197,14 +197,9 @@ mod tests {
         assert_eq!(decode_envelope(r#"{"Event":""}"#), None);
         assert_eq!(decode_envelope(r#"[{"Event":"A"}]"#), None);
         // Data : absent, null, blanc, nombre, chaîne d'un nombre -> {}
-        for raw in [
-            r#"{"Event":"A"}"#,
-            r#"{"Event":"A","Data":null}"#,
-            r#"{"Event":"A","Data":"  \r\n"}"#,
-            r#"{"Event":"A","Data":12}"#,
-            r#"{"Event":"A","Data":"12"}"#,
-            r#"{"Event":"A","Data":false}"#,
-        ] {
+        for raw in
+            [r#"{"Event":"A"}"#, r#"{"Event":"A","Data":null}"#, r#"{"Event":"A","Data":"  \r\n"}"#, r#"{"Event":"A","Data":12}"#, r#"{"Event":"A","Data":"12"}"#, r#"{"Event":"A","Data":false}"#]
+        {
             assert_eq!(decode_envelope(raw).unwrap().data, json!({}), "{raw}");
         }
         // Data null : repli sur data

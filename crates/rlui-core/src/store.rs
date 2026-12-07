@@ -85,16 +85,7 @@ impl Store {
     pub fn open(dir: &Path, vault: Vault) -> Store {
         let _ = std::fs::create_dir_all(dir);
         let file = dir.join("data.json");
-        let mut st = Store {
-            dir: dir.to_path_buf(),
-            file,
-            vault,
-            data: Data::base(),
-            plain_secrets: false,
-            unreadable: Vec::new(),
-            dirty: false,
-            on_save: None,
-        };
+        let mut st = Store { dir: dir.to_path_buf(), file, vault, data: Data::base(), plain_secrets: false, unreadable: Vec::new(), dirty: false, on_save: None };
         st.data = st.load();
         // secrets encore en clair (ou au format de la v2) : on les chiffre tout de suite
         if st.plain_secrets && st.vault.available() {
@@ -292,13 +283,7 @@ impl Store {
     // ---- sessions
     pub fn session(&self) -> &Session {
         let cur = self.data.current_session_id.as_deref();
-        self.data
-            .sessions
-            .iter()
-            .rev()
-            .find(|s| Some(s.id.as_str()) == cur)
-            .or_else(|| self.data.sessions.last())
-            .expect("au moins une session (créée au chargement)")
+        self.data.sessions.iter().rev().find(|s| Some(s.id.as_str()) == cur).or_else(|| self.data.sessions.last()).expect("au moins une session (créée au chargement)")
     }
 
     pub fn session_mut(&mut self) -> &mut Session {

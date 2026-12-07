@@ -45,7 +45,13 @@ pub(super) fn clock(sec: &Value, ot: bool) -> String {
 pub(super) fn mmr_delta(ui: &mut Ui, delta: f64, approx: bool, size: f32) {
     let p = pal();
     let d = delta.round() as i64;
-    let color = if d > 0 { p.win } else if d < 0 { p.loss } else { p.muted };
+    let color = if d > 0 {
+        p.win
+    } else if d < 0 {
+        p.loss
+    } else {
+        p.muted
+    };
     let txt = format!("{}{}{d}", if approx { "≈" } else { "" }, if d > 0 { "+" } else { "" });
     ui.label(RichText::new(txt).size(size).family(family(SEMI)).color(color));
 }
@@ -81,11 +87,17 @@ impl App {
         self.notice_card(ui);
         self.identity_card(ui);
 
-        two_cols(self, ui, 0.56, |app, ui| app.score_card(ui, &s), |app, ui| {
-            app.live_card(ui);
-            ui.add_space(16.0);
-            app.stream_card(ui);
-        });
+        two_cols(
+            self,
+            ui,
+            0.56,
+            |app, ui| app.score_card(ui, &s),
+            |app, ui| {
+                app.live_card(ui);
+                ui.add_space(16.0);
+                app.stream_card(ui);
+            },
+        );
         ui.add_space(16.0);
         self.session_list(ui);
     }
@@ -175,17 +187,19 @@ impl App {
             } else {
                 "—".into()
             };
-            let streak_color = if streak > 0 { p.win } else if streak < 0 { p.loss } else { p.text };
+            let streak_color = if streak > 0 {
+                p.win
+            } else if streak < 0 {
+                p.loss
+            } else {
+                p.text
+            };
             let kpis: [(String, String, Color32); 5] = [
                 (tx!("h.streak"), streak_txt, streak_color),
                 (tx!("h.best"), s["bestWinStreak"].as_i64().unwrap_or(0).to_string(), p.text),
                 (tx!("h.otwl"), format!("{}-{}", s["otWins"].as_i64().unwrap_or(0), s["otLosses"].as_i64().unwrap_or(0)), p.ot),
                 ("MVP".into(), s["mvps"].as_i64().unwrap_or(0).to_string(), p.text),
-                (
-                    tx!("h.gas"),
-                    format!("{} · {} · {}", s["myGoals"].as_i64().unwrap_or(0), s["myAssists"].as_i64().unwrap_or(0), s["mySaves"].as_i64().unwrap_or(0)),
-                    p.text,
-                ),
+                (tx!("h.gas"), format!("{} · {} · {}", s["myGoals"].as_i64().unwrap_or(0), s["myAssists"].as_i64().unwrap_or(0), s["mySaves"].as_i64().unwrap_or(0)), p.text),
             ];
             let col = (ui.available_width() - 16.0) / 3.0;
             egui::Grid::new("kpis").num_columns(3).min_col_width(col).max_col_width(col).spacing(vec2(8.0, 12.0)).show(ui, |ui| {
@@ -266,9 +280,7 @@ impl App {
                 ui.label(small(sub));
             });
             ui.add_space(8.0);
-            let team = |num: i64| {
-                l["teams"].as_array().and_then(|ts| ts.iter().find(|t| t["num"].as_i64() == Some(num)).cloned()).unwrap_or(Value::Null)
-            };
+            let team = |num: i64| l["teams"].as_array().and_then(|ts| ts.iter().find(|t| t["num"].as_i64() == Some(num)).cloned()).unwrap_or(Value::Null);
             let (t0, t1) = (team(0), team(1));
             let my_team = l["myTeam"].as_i64();
             let ot = l.truthy_at("overtime");
@@ -287,11 +299,7 @@ impl App {
                         });
                     }
                     let color = if num == 0 { p.blue } else { p.orange };
-                    let name = t
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .filter(|s| !s.is_empty())
-                        .map_or_else(|| tx!(if num == 0 { "team.blue" } else { "team.orange" }), str::to_owned);
+                    let name = t.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).map_or_else(|| tx!(if num == 0 { "team.blue" } else { "team.orange" }), str::to_owned);
                     let align = if num == 0 { Align::Min } else { Align::Max };
                     ui.allocate_ui_with_layout(vec2(side, 60.0), Layout::top_down(align), |ui| {
                         ui.set_width(side);
@@ -387,10 +395,7 @@ impl App {
         let p = pal();
         let in_obs = self.d["status"]["overlays"]["counter"].as_u64().unwrap_or(0) > 0;
         let cur = self.s_str("overlay.themePack");
-        let theme = self.d["themes"]["list"]
-            .as_array()
-            .and_then(|l| l.iter().find(|t| t.str_at("id") == cur))
-            .map_or_else(|| cur.clone(), |t| t.str_at("name").to_owned());
+        let theme = self.d["themes"]["list"].as_array().and_then(|l| l.iter().find(|t| t.str_at("id") == cur)).map_or_else(|| cur.clone(), |t| t.str_at("name").to_owned());
         let mut go = false;
         let mut preview = false;
         card(ui, |ui| {
@@ -422,11 +427,7 @@ impl App {
         let api_off = cfg.truthy_at("known") && !cfg.truthy_at("enabled");
         let no_cfg = cfg.is_object() && !cfg.truthy_at("known");
         let in_obs = st["overlays"].as_object().is_some_and(|o| o.values().any(|v| v.as_u64().unwrap_or(0) > 0));
-        let steps = [
-            (tx!("d.stepApi"), !api_off && !no_cfg, false),
-            (tx!("d.stepLog"), st.truthy_at("logFound"), false),
-            (tx!("d.stepObs"), in_obs, true),
-        ];
+        let steps = [(tx!("d.stepApi"), !api_off && !no_cfg, false), (tx!("d.stepLog"), st.truthy_at("logFound"), false), (tx!("d.stepObs"), in_obs, true)];
         let todo: Vec<usize> = (0..3).filter(|i| !steps[*i].1).collect();
         let hidden = self.ov.steps_hidden;
         if todo.is_empty() || (hidden && todo.iter().all(|i| steps[*i].2)) {
@@ -672,11 +673,7 @@ impl App {
                     if !sub.is_empty() {
                         sub.push_str(" · ");
                     }
-                    sub.push_str(&format!(
-                        "{}, {}",
-                        text::tn("d.goals", m["me"]["goals"].as_f64().unwrap_or(0.0)),
-                        text::tn("d.saves", m["me"]["saves"].as_f64().unwrap_or(0.0))
-                    ));
+                    sub.push_str(&format!("{}, {}", text::tn("d.goals", m["me"]["goals"].as_f64().unwrap_or(0.0)), text::tn("d.saves", m["me"]["saves"].as_f64().unwrap_or(0.0))));
                 }
                 if !sub.is_empty() {
                     ui.label(small(sub));

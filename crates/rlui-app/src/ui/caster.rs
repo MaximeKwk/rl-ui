@@ -395,10 +395,11 @@ impl App {
 
     fn caster_deck(&mut self, ui: &mut Ui) {
         let key = urlencode(self.d["settings"].str_at("apiKey"));
-        let urls: Vec<(String, String)> = [("d.cs.u.win0", "win-0"), ("d.cs.u.win1", "win-1"), ("d.cs.u.unwin0", "unwin-0"), ("d.cs.u.unwin1", "unwin-1"), ("d.cs.u.swap", "swap"), ("d.cs.u.reset", "reset")]
-            .iter()
-            .map(|(label, a)| (tx!(label), self.local_url(&format!("/api/caster/{a}?key={key}"))))
-            .collect();
+        let urls: Vec<(String, String)> =
+            [("d.cs.u.win0", "win-0"), ("d.cs.u.win1", "win-1"), ("d.cs.u.unwin0", "unwin-0"), ("d.cs.u.unwin1", "unwin-1"), ("d.cs.u.swap", "swap"), ("d.cs.u.reset", "reset")]
+                .iter()
+                .map(|(label, a)| (tx!(label), self.local_url(&format!("/api/caster/{a}?key={key}"))))
+                .collect();
         card(ui, |ui| {
             ui.label(w::h3("Stream Deck"));
             ui.label(muted(tx!("h.cs.deck")));

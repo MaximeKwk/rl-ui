@@ -261,10 +261,7 @@ pub fn overview(list: &[&MatchRecord]) -> Overview {
         by_position,
         best_win: best("W"),
         worst_loss: best("L"),
-        results: list[list.len().saturating_sub(60)..]
-            .iter()
-            .map(|m| ResultDot { r: m.result.clone(), ot: m.overtime, ab: m.abandon(), at: m.ended_at, s: m.score_text() })
-            .collect(),
+        results: list[list.len().saturating_sub(60)..].iter().map(|m| ResultDot { r: m.result.clone(), ot: m.overtime, ab: m.abandon(), at: m.ended_at, s: m.score_text() }).collect(),
         stats: st,
     }
 }
@@ -647,8 +644,24 @@ fn csv_cell(s: String) -> String {
 /// Export CSV de l'historique (BOM UTF-8, fins de ligne CRLF, comme la v2).
 pub fn csv(list: &[&MatchRecord]) -> String {
     const COLS: [&str; 18] = [
-        "date", "result", "overtime", "left", "score_for", "score_against", "mode", "ranked", "arena", "duration_sec", "mvp", "goals", "assists",
-        "saves", "shots", "mmr_change", "mmr_after", "mmr_status",
+        "date",
+        "result",
+        "overtime",
+        "left",
+        "score_for",
+        "score_against",
+        "mode",
+        "ranked",
+        "arena",
+        "duration_sec",
+        "mvp",
+        "goals",
+        "assists",
+        "saves",
+        "shots",
+        "mmr_change",
+        "mmr_after",
+        "mmr_status",
     ];
     let b = |v: bool| if v { "1" } else { "0" }.to_owned();
     let opt = |v: Option<i64>| v.map(|x| x.to_string()).unwrap_or_default();
@@ -734,17 +747,8 @@ mod tests {
         /// Vraie valeur de MMR lue 30 s plus tard.
         fn sample(&mut self, value: f64) {
             self.t += 30_000;
-            let s = MmrSample {
-                account_id: ACC.into(),
-                account_name: "Nitro_42".into(),
-                playlist: 11,
-                mu: (value - 100.0) / 20.0,
-                mmr: value,
-                tier: None,
-                party_size: None,
-                at: Some(self.t),
-                secs: None,
-            };
+            let s =
+                MmrSample { account_id: ACC.into(), account_name: "Nitro_42".into(), playlist: 11, mu: (value - 100.0) / 20.0, mmr: value, tier: None, party_size: None, at: Some(self.t), secs: None };
             self.mmr.on_sample(&mut self.store, &s);
         }
         fn series(&self, account_id: Option<&str>, range: &str) -> Vec<Series> {

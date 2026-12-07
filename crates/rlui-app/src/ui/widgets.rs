@@ -2,10 +2,7 @@
 //! coupé, interrupteurs, contrôles segmentés, pastilles d'état, lignes de réglage.
 
 use super::style::{self, BOLD, DISPLAY, DISPLAY_BOLD, SEMI, family, pal};
-use eframe::egui::{
-    self, Align, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Layout, Margin, Pos2, Rect, Response, RichText, Sense, Shape,
-    Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
-};
+use eframe::egui::{self, Align, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Layout, Margin, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 // ---------------------------------------------------------------- textes
@@ -236,32 +233,23 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
 pub fn seg(ui: &mut Ui, cur: &str, opts: &[(&str, String)]) -> Option<String> {
     let p = pal();
     let mut out = None;
-    Frame::new()
-        .fill(p.well)
-        .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::same(3))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                ui.spacing_mut().button_padding = vec2(11.0, 3.0);
-                // dans une zone alignée à droite, egui pose les éléments de droite à gauche : on garde l'ordre lu
-                let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
-                let order: Vec<&(&str, String)> = if rtl { opts.iter().rev().collect() } else { opts.iter().collect() };
-                for (v, label) in order {
-                    let sel = *v == cur;
-                    let txt = RichText::new(label).family(family(SEMI)).size(12.5).color(if sel { p.text } else { p.muted });
-                    let b = Button::new(txt)
-                        .fill(if sel { p.raised2 } else { Color32::TRANSPARENT })
-                        .stroke(Stroke::NONE)
-                        .corner_radius(CornerRadius::same(8))
-                        .min_size(vec2(0.0, 25.0));
-                    if ui.add(b).clicked() && !sel {
-                        out = Some((*v).to_owned());
-                    }
+    Frame::new().fill(p.well).stroke(Stroke::new(1.0, p.line)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(3)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().button_padding = vec2(11.0, 3.0);
+            // dans une zone alignée à droite, egui pose les éléments de droite à gauche : on garde l'ordre lu
+            let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
+            let order: Vec<&(&str, String)> = if rtl { opts.iter().rev().collect() } else { opts.iter().collect() };
+            for (v, label) in order {
+                let sel = *v == cur;
+                let txt = RichText::new(label).family(family(SEMI)).size(12.5).color(if sel { p.text } else { p.muted });
+                let b = Button::new(txt).fill(if sel { p.raised2 } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(CornerRadius::same(8)).min_size(vec2(0.0, 25.0));
+                if ui.add(b).clicked() && !sel {
+                    out = Some((*v).to_owned());
                 }
-            });
+            }
         });
+    });
     out
 }
 
@@ -279,7 +267,13 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, cur: &mut T, opts: &[(T, String)])
                 ui.allocate_exact_size(size, Sense::click())
             };
             if ui.is_rect_visible(rect) {
-                let color = if sel { p.text } else if resp.hovered() { style::mix(p.muted, p.text, 0.5) } else { p.muted };
+                let color = if sel {
+                    p.text
+                } else if resp.hovered() {
+                    style::mix(p.muted, p.text, 0.5)
+                } else {
+                    p.muted
+                };
                 ui.painter().text(rect.center() - vec2(0.0, 2.0), egui::Align2::CENTER_CENTER, label, FontId::new(13.0, family(SEMI)), color);
                 if sel {
                     let y = rect.bottom() - 1.5;
@@ -345,12 +339,7 @@ pub fn chip(ui: &mut Ui, d: Dot, k: &str, v: &str) {
 pub fn pill(ui: &mut Ui, text: &str, fg: Color32) -> Response {
     let p = pal();
     let bg = style::mix(p.panel, fg, if style::is_dark() { 0.16 } else { 0.12 });
-    Frame::new()
-        .fill(bg)
-        .corner_radius(CornerRadius::same(20))
-        .inner_margin(Margin::symmetric(9, 2))
-        .show(ui, |ui| ui.label(RichText::new(text).size(11.5).family(family(SEMI)).color(fg)))
-        .response
+    Frame::new().fill(bg).corner_radius(CornerRadius::same(20)).inner_margin(Margin::symmetric(9, 2)).show(ui, |ui| ui.label(RichText::new(text).size(11.5).family(family(SEMI)).color(fg))).response
 }
 
 /// Pastille de résultat (V / D).

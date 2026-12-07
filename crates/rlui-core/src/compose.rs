@@ -512,10 +512,7 @@ pub fn alert_fields(a: &Value, tr: Tr) -> Map<String, Value> {
     out.insert("alert".into(), or_empty(ty));
     out.insert("alertTitle".into(), Value::from(str_truthy(get(a, "title"))));
     out.insert("alertDetail".into(), detail);
-    out.insert(
-        "matchScore".into(),
-        Value::from(if has_score { format!("{} - {}", to_js_string(get(d, "scoreFor")), to_js_string(get(d, "scoreAgainst"))) } else { String::new() }),
-    );
+    out.insert("matchScore".into(), Value::from(if has_score { format!("{} - {}", to_js_string(get(d, "scoreFor")), to_js_string(get(d, "scoreAgainst"))) } else { String::new() }));
     out.insert("matchMmr".into(), mmr_v);
     let ot = truthy(get(d, "overtime")) && to_number(get(d, "otSeconds")) > 0.0;
     out.insert("matchOt".into(), Value::from(if ot { fmt_clock(get(d, "otSeconds"), true) } else { String::new() }));
@@ -577,10 +574,8 @@ pub fn data_from(state: &Value, cfg: &Value, tr: Tr, alert: Option<&Value>) -> M
     put("score", Value::from(score));
     put("inMatch", Value::from(in_match));
     put("overtime", Value::from(in_match && truthy(get(live, "overtime"))));
-    let last: Vec<Value> = get(s, "last")
-        .and_then(Value::as_array)
-        .map(|l| l.iter().map(|r| json!({ "r": r.get("result").cloned().unwrap_or(Value::Null), "ot": truthy(r.get("ot")) })).collect())
-        .unwrap_or_default();
+    let last: Vec<Value> =
+        get(s, "last").and_then(Value::as_array).map(|l| l.iter().map(|r| json!({ "r": r.get("result").cloned().unwrap_or(Value::Null), "ot": truthy(r.get("ot")) })).collect()).unwrap_or_default();
     put("last", Value::Array(last));
     // récap de session
     put("timePlayed", Value::from(fmt_played(get(s, "timePlayedSec"))));
@@ -651,8 +646,7 @@ pub fn caster_data(st: &Value, tr: Tr, now: &Value) -> Map<String, Value> {
     let o = pick_obj("options");
     let now = Some(now);
     let m_teams: &[Value] = get(m, "teams").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
-    let teams: Vec<Value> =
-        [0.0, 1.0].iter().map(|n| m_teams.iter().find(|t| is_num(t.get("num"), *n)).cloned().unwrap_or_else(|| json!({ "num": *n as i64, "name": "", "score": 0 }))).collect();
+    let teams: Vec<Value> = [0.0, 1.0].iter().map(|n| m_teams.iter().find(|t| is_num(t.get("num"), *n)).cloned().unwrap_or_else(|| json!({ "num": *n as i64, "name": "", "score": 0 }))).collect();
     let players: &[Value] = get(m, "players").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
     let target = get(m, "target");
     let tp = if truthy(target) { players.iter().find(|p| strict_eq(p.get("key"), target)) } else { None };
@@ -772,11 +766,8 @@ pub fn caster_data(st: &Value, tr: Tr, now: &Value) -> Map<String, Value> {
     let assister = get(goal, "assister");
     put("goalAssist", Value::from(if goal.is_some() && truthy(assister) { tr("c.assist", &jsval::vars(&[("n", assister)])) } else { String::new() }));
     let speed = to_number(get(goal, "speed"));
-    let speed_txt = if goal.is_some() && speed > 0.0 {
-        format!("{} {}", js_num_str(js_round(if mph { speed * 0.621371 } else { speed })), tr(if mph { "c.mph" } else { "c.kmh" }, &[]))
-    } else {
-        String::new()
-    };
+    let speed_txt =
+        if goal.is_some() && speed > 0.0 { format!("{} {}", js_num_str(js_round(if mph { speed * 0.621371 } else { speed })), tr(if mph { "c.mph" } else { "c.kmh" }, &[])) } else { String::new() };
     put("goalSpeed", Value::from(speed_txt));
     // action du statfeed
     put("feed", Value::from(feed.is_some()));
@@ -915,10 +906,7 @@ pub fn sample(kind: &str, tr: Tr) -> Map<String, Value> {
         "overtime" => merge(base, json!({ "inMatch": true, "overtime": true, "mode": mode, "clock": "+0:37", "score": "2 - 2" })),
         "cold" => {
             let last: Vec<Value> = "LWLLWLLLWLLLL".chars().map(|r| json!({ "r": r.to_string(), "ot": false })).collect();
-            merge(
-                base,
-                json!({ "wins": 4, "losses": 9, "played": 13, "winRate": 31, "streak": -4, "bestStreak": 2, "mmrDelta": -38, "mmr": 1092, "goals": 17, "goalDiff": -9, "last": last }),
-            )
+            merge(base, json!({ "wins": 4, "losses": 9, "played": 13, "winRate": 31, "streak": -4, "bestStreak": 2, "mmrDelta": -38, "mmr": 1092, "goals": 17, "goalDiff": -9, "last": last }))
         }
         "empty" => merge(
             base,
@@ -1055,9 +1043,11 @@ pub fn visible(when: &str, d: &Map<String, Value>) -> bool {
     // caster : un bloc masqué par l'adresse de l'overlay emporte tous ses éléments
     if truthy(g("caster"))
         && let (Some(hide), Some(part)) = (g("hide").and_then(Value::as_array), caster_part(when))
-            && !hide.is_empty() && hide.iter().any(|h| h.as_str() == Some(part)) {
-                return false;
-            }
+        && !hide.is_empty()
+        && hide.iter().any(|h| h.as_str() == Some(part))
+    {
+        return false;
+    }
     let alert = g("alert").and_then(Value::as_str).unwrap_or("");
     match when {
         "replay" => truthy(g("replay")),
@@ -1323,12 +1313,17 @@ mod tests {
         let roster: Vec<Vec<Value>> =
             d["roster"].as_array().unwrap().iter().map(|l| l.as_array().unwrap().iter().map(|p| json!([p["name"], p["boost"], p["dead"], p["fast"], p["target"]])).collect()).collect();
         assert_eq!(roster, vec![vec![json!(["Nova", 72, false, false, true]), json!(["Kuro", 100, true, false, false])], vec![json!(["Blaze", 0, false, true, false])]]);
-        let vis = |x: &Map<String, Value>| -> Vec<&str> { ["always", "series", "boosts", "target", "goal", "feed", "post", "replay", "ended", "overtime"].into_iter().filter(|w| visible(w, x)).collect() };
+        let vis =
+            |x: &Map<String, Value>| -> Vec<&str> { ["always", "series", "boosts", "target", "goal", "feed", "post", "replay", "ended", "overtime"].into_iter().filter(|w| visible(w, x)).collect() };
         assert_eq!(vis(&d), ["always", "series", "boosts", "target"]);
         // but : la bannière, pendant le ralenti (plus de joueur suivi)
         let mut st_r = st.clone();
         st_r["match"]["replay"] = json!(true);
-        let g = caster_data(&st_r, tr, &json!({ "goal": { "team": 1, "scorer": "Blaze", "assister": "Echo", "speed": 100 }, "feed": { "label": "Save", "team": 0, "main": "Kuro", "secondary": "Blaze" } }));
+        let g = caster_data(
+            &st_r,
+            tr,
+            &json!({ "goal": { "team": 1, "scorer": "Blaze", "assister": "Echo", "speed": 100 }, "feed": { "label": "Save", "team": 0, "main": "Kuro", "secondary": "Blaze" } }),
+        );
         assert_eq!(vis(&g), ["always", "series", "boosts", "goal", "feed", "replay"]);
         let gv: Vec<String> = ["goalScorer", "goalAssist", "goalSpeed", "feedLabel", "feedText", "clockNote"].iter().map(|b| txt(b, &g)).collect();
         assert_eq!(gv, ["Blaze", "c.assist(Echo)", "62 c.mph", "Save", "Kuro → Blaze", "c.replay"]);
@@ -1345,8 +1340,12 @@ mod tests {
         assert_eq!([txt("finalScore", &p), txt("winnerLine", &p), txt("matchClock", &p)], ["2 - 1", "c.seriesWin(Nova Esports)", "+3:07"]);
         assert_eq!(value_of("matchClock", &p).tone, "ot");
         assert_eq!(event_team("post", &p), json!(0));
-        let board: Vec<Value> =
-            p["board"].as_array().unwrap().iter().map(|r| json!([r["name"], r["team"], r["mvp"], r["best"], r["cells"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect::<Vec<_>>().join(" ")])).collect();
+        let board: Vec<Value> = p["board"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| json!([r["name"], r["team"], r["mvp"], r["best"], r["cells"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect::<Vec<_>>().join(" ")]))
+            .collect();
         assert_eq!(board, vec![json!(["Kuro", 0, true, true, "520 0 2 3 1 1"]), json!(["Nova", 0, false, false, "300 2 0 1 4 0"]), json!(["Blaze", 1, false, false, "100 1 0 0 2 0"])]);
         assert_eq!(p["board"][2]["photo"], "/caster/photo/blaze.png");
         let mut end2 = end.clone();

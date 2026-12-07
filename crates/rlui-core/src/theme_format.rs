@@ -298,9 +298,10 @@ pub fn check(meta: &Value, files: &[String], sizes: &[(String, u64)], app_versio
         }
     }
     if let Some(v) = app_version.filter(|v| !v.is_empty())
-        && cmp_version(v, t["minApp"].as_str().unwrap_or("")) < 0.0 {
-            problems.push("needs-newer-app".into());
-        }
+        && cmp_version(v, t["minApp"].as_str().unwrap_or("")) < 0.0
+    {
+        problems.push("needs-newer-app".into());
+    }
     CheckResult::of(problems, Some(t))
 }
 
@@ -394,7 +395,11 @@ mod tests {
         assert!(clean_theme(&jsval::spread(&base(), &json!({ "summary": "pas une composition" }))).is_err());
         assert!(clean_theme(&jsval::spread(&base(), &json!({ "summary": null }))).unwrap().get("summary").is_none());
         // contrôle avant partage : chaque composition compte
-        let mut clean = clean_theme(&jsval::spread(&base(), &json!({ "alerts": { "width": 1920, "height": 1080, "elements": [{ "type": "image", "src": "images/bandeau.png", "x": 0, "y": 0, "w": 100, "h": 50 }] } }))).unwrap();
+        let mut clean = clean_theme(&jsval::spread(
+            &base(),
+            &json!({ "alerts": { "width": 1920, "height": 1080, "elements": [{ "type": "image", "src": "images/bandeau.png", "x": 0, "y": 0, "w": 100, "h": 50 }] } }),
+        ))
+        .unwrap();
         assert_eq!(check(&clean, &files(&["theme.json"]), &[], None).problems, ["missing:images/bandeau.png"]);
         assert!(check(&clean, &files(&["theme.json", "images/bandeau.png"]), &[], None).problems.is_empty());
         assert_eq!(used_images(&clean), ["images/bandeau.png"]);

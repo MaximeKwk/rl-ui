@@ -158,11 +158,8 @@ async fn connect_ws(url: &str) -> Result<Ws, String> {
         #[allow(deprecated)]
         let provider = rustls::crypto::ring::default_provider();
         let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| e.to_string())?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let config =
+            rustls::ClientConfig::builder_with_provider(Arc::new(provider)).with_safe_default_protocol_versions().map_err(|e| e.to_string())?.with_root_certificates(roots).with_no_client_auth();
         let name = rustls::pki_types::ServerName::try_from(host).map_err(|e| e.to_string())?;
         Box::new(tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp).await.map_err(|e| e.to_string())?)
     } else {
@@ -224,7 +221,11 @@ pub struct TwitchStatus {
 pub enum TwitchEvent {
     Status(TwitchStatus),
     /// Une commande a reçu sa réponse dans le chat.
-    Command { name: String, user: String, text: String },
+    Command {
+        name: String,
+        user: String,
+        text: String,
+    },
 }
 
 struct Device {
@@ -558,7 +559,12 @@ impl Inner {
 async fn run(inner: Arc<Inner>, id: u64, auth: Map<String, Value>, channel: String, out: UnboundedSender<String>, mut out_rx: UnboundedReceiver<String>) {
     let Ok(ws) = connect_ws(&inner.o.irc_url).await else { return inner.on_close(id) };
     let (mut sink, mut stream) = ws.split();
-    for l in ["CAP REQ :twitch.tv/tags twitch.tv/commands".to_owned(), format!("PASS oauth:{}", to_js_string(auth.get("access_token"))), format!("NICK {}", to_js_string(auth.get("login"))), format!("JOIN #{channel}")] {
+    for l in [
+        "CAP REQ :twitch.tv/tags twitch.tv/commands".to_owned(),
+        format!("PASS oauth:{}", to_js_string(auth.get("access_token"))),
+        format!("NICK {}", to_js_string(auth.get("login"))),
+        format!("JOIN #{channel}"),
+    ] {
         let _ = out.send(l);
     }
     loop {

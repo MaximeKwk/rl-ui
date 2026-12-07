@@ -57,11 +57,7 @@ fn is_section_line(l: &str) -> bool {
 /// fins de ligne). Section absente : créée en tête.
 pub fn set_ini_values(text: &str, section: &str, values: &[(&str, String)]) -> String {
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut lines: Vec<String> = if text.is_empty() {
-        Vec::new()
-    } else {
-        text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned()).collect()
-    };
+    let mut lines: Vec<String> = if text.is_empty() { Vec::new() } else { text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned()).collect() };
     let header = format!("[{section}]");
     let Some(start) = lines.iter().position(|l| l.trim() == header) else {
         let mut block = vec![header];
@@ -199,17 +195,11 @@ pub fn get_stats_config(documents_dir: &Path) -> StatsConfig {
 
 fn stats_config_for(documents_dir: &Path, installs: Vec<Install>) -> StatsConfig {
     let user = read_stats_ini(&user_config_dir(documents_dir).join("TAStatsAPI.ini"));
-    let defaults: Vec<StatsIni> = installs
-        .iter()
-        .map(|i| StatsIni { platform: Some(i.platform.clone()), ..read_stats_ini(&Path::new(&i.dir).join("TAGame").join("Config").join("DefaultStatsAPI.ini")) })
-        .collect();
+    let defaults: Vec<StatsIni> =
+        installs.iter().map(|i| StatsIni { platform: Some(i.platform.clone()), ..read_stats_ini(&Path::new(&i.dir).join("TAGame").join("Config").join("DefaultStatsAPI.ini")) }).collect();
     let src = std::iter::once(&user).chain(defaults.iter()).find(|c| c.has_section());
     let pick = |f: fn(&StatsIni) -> Option<Num>, def: f64| Num(src.and_then(|s| finite(f(s))).unwrap_or(def));
-    let effective = Effective {
-        port: pick(|s| s.port, DEFAULT_PORT),
-        web_port: pick(|s| s.web_port, DEFAULT_WEB_PORT),
-        packet_send_rate: pick(|s| s.packet_send_rate, DEFAULT_RATE),
-    };
+    let effective = Effective { port: pick(|s| s.port, DEFAULT_PORT), web_port: pick(|s| s.web_port, DEFAULT_WEB_PORT), packet_send_rate: pick(|s| s.packet_send_rate, DEFAULT_RATE) };
     StatsConfig { enabled: src.is_some() && effective.packet_send_rate.0 > 0.0, known: src.is_some(), installs, user, defaults, effective }
 }
 
@@ -293,11 +283,7 @@ fn write_elevated(file: &Path, text: &str) -> bool {
     use base64::Engine;
     let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
     let cmd = format!("Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','{encoded}'");
-    let ok = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", &cmd])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .is_ok_and(|s| s.success());
+    let ok = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &cmd]).creation_flags(CREATE_NO_WINDOW).status().is_ok_and(|s| s.success());
     let _ = std::fs::remove_file(&tmp);
     ok
 }
@@ -321,9 +307,7 @@ fn steam_path_from_registry() -> Option<String> {
     use windows::core::w;
     let mut buf = [0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
-    let r = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Valve\\Steam"), w!("SteamPath"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size))
-    };
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Valve\\Steam"), w!("SteamPath"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size)) };
     if r.is_err() {
         return None;
     }
@@ -338,10 +322,7 @@ fn steam_path_from_registry() -> Option<String> {
 
 fn steam_libraries() -> Vec<String> {
     let mut libs: Vec<String> = Vec::new();
-    let roots: Vec<String> = steam_path_from_registry()
-        .into_iter()
-        .chain(["C:\\Program Files (x86)\\Steam".to_owned(), "C:\\Program Files\\Steam".to_owned()])
-        .collect();
+    let roots: Vec<String> = steam_path_from_registry().into_iter().chain(["C:\\Program Files (x86)\\Steam".to_owned(), "C:\\Program Files\\Steam".to_owned()]).collect();
     let add = |p: String, libs: &mut Vec<String>| {
         if !libs.iter().any(|l| l.eq_ignore_ascii_case(&p)) {
             libs.push(p);
@@ -505,20 +486,7 @@ mod tests {
 
     #[test]
     fn ini_lecture_et_modification_en_preservant_les_commentaires() {
-        let src = [
-            "[TAGame.MatchStatsExporter_TA]",
-            "",
-            "; Port tcp",
-            "Port=49123",
-            "",
-            "; How many times per second",
-            "PacketSendRate=0",
-            "",
-            "[IniVersion]",
-            "0=1789671498.000000",
-            "",
-        ]
-        .join("\r\n");
+        let src = ["[TAGame.MatchStatsExporter_TA]", "", "; Port tcp", "Port=49123", "", "; How many times per second", "PacketSendRate=0", "", "[IniVersion]", "0=1789671498.000000", ""].join("\r\n");
         let vals = [("Port", "49123".to_owned()), ("WebPort", "49124".to_owned()), ("PacketSendRate", "10".to_owned())];
         let out = set_ini_values(&src, SECTION, &vals);
         let ini = parse_ini(&out);

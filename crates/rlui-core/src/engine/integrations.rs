@@ -11,11 +11,11 @@ use crate::compose;
 use crate::market::MarketFile;
 use crate::settings::DEFAULT_THEME;
 use crate::stream_bridge::{BrowserSource, StreamEvent};
-use crate::twitch::TwitchEvent;
 use crate::theme_format::{self, ThemeFile};
 use crate::theme_starters;
 use crate::themes;
 use crate::tr;
+use crate::twitch::TwitchEvent;
 use crate::util::{JsonExt, js_number, js_string, truthy};
 use serde_json::{Map, Value, json};
 

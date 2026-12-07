@@ -192,15 +192,7 @@ pub struct UpdaterOptions {
 
 impl UpdaterOptions {
     pub fn new(fetch: Arc<dyn Fetch>, version: &str, mode: Mode, dir: PathBuf, on_status: impl Fn(&Value) + Send + Sync + 'static) -> UpdaterOptions {
-        UpdaterOptions {
-            fetch,
-            version: version.to_owned(),
-            mode,
-            dir,
-            on_status: Arc::new(on_status),
-            launcher: Arc::new(launch_detached),
-            base: DOWNLOAD_BASE.to_owned(),
-        }
+        UpdaterOptions { fetch, version: version.to_owned(), mode, dir, on_status: Arc::new(on_status), launcher: Arc::new(launch_detached), base: DOWNLOAD_BASE.to_owned() }
     }
 }
 
@@ -498,11 +490,7 @@ releaseDate: '2026-12-01T10:00:00.000Z'
     #[tokio::test]
     async fn version_installee_telecharge_verifie_et_installe() {
         let exe = b"MZ faux installeur".to_vec();
-        let s = setup(
-            Mode::Installed,
-            "3.0.0",
-            vec![("/latest/download/latest.yml", 200, yml_for(&exe, "3.1.0").into_bytes()), ("/download/v3.1.0/RL-UI-Setup-3.1.0.exe", 200, exe.clone())],
-        );
+        let s = setup(Mode::Installed, "3.0.0", vec![("/latest/download/latest.yml", 200, yml_for(&exe, "3.1.0").into_bytes()), ("/download/v3.1.0/RL-UI-Setup-3.1.0.exe", 200, exe.clone())]);
         assert!(!s.up.install(), "rien de prêt");
         let st = s.up.check(false, true).await;
         assert_eq!(st["state"], "ready");
@@ -526,11 +514,7 @@ releaseDate: '2026-12-01T10:00:00.000Z'
     #[tokio::test]
     async fn empreinte_fausse_rien_d_installe() {
         let exe = b"MZ vrai".to_vec();
-        let s = setup(
-            Mode::Installed,
-            "3.0.0",
-            vec![("/latest/download/latest.yml", 200, yml_for(&exe, "3.1.0").into_bytes()), ("/download/v3.1.0/RL-UI-Setup-3.1.0.exe", 200, b"MZ faux".to_vec())],
-        );
+        let s = setup(Mode::Installed, "3.0.0", vec![("/latest/download/latest.yml", 200, yml_for(&exe, "3.1.0").into_bytes()), ("/download/v3.1.0/RL-UI-Setup-3.1.0.exe", 200, b"MZ faux".to_vec())]);
         // même taille, contenu différent : c'est l'empreinte qui refuse
         let st = s.up.check(false, true).await;
         assert_eq!(st["state"], "error");

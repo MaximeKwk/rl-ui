@@ -232,7 +232,11 @@ impl App {
                 Tile { meter: o["winRate"].as_f64(), ..tile(tx!("d.st.winrate"), pct(o["winRate"].as_f64()), String::new()) },
                 mmr_tile,
                 tile(tx!("d.st.bestStreak"), num(best, 0), text::tn("d.st.winsRow", best)),
-                tile(tx!("d.st.goalDiff"), signed(o["goalDiff"].as_f64().unwrap_or(0.0), 0), tx!("d.st.goalsFA", f = num(o["goalsFor"].as_f64().unwrap_or(0.0), 0), a = num(o["goalsAgainst"].as_f64().unwrap_or(0.0), 0))),
+                tile(
+                    tx!("d.st.goalDiff"),
+                    signed(o["goalDiff"].as_f64().unwrap_or(0.0), 0),
+                    tx!("d.st.goalsFA", f = num(o["goalsFor"].as_f64().unwrap_or(0.0), 0), a = num(o["goalsAgainst"].as_f64().unwrap_or(0.0), 0)),
+                ),
                 tile(tx!("d.st.time"), text::dur(o["timePlayedSec"].as_f64().unwrap_or(0.0)), if mvps > 0.0 { format!("{} × {}", tx!("d.st.mvp"), num(mvps, 0)) } else { String::new() }),
             ],
         );
@@ -658,7 +662,11 @@ impl App {
                     mmr_tile,
                     tile(tx!("d.st.bestStreak"), num(best, 0), text::tn("d.st.winsRow", best)),
                     tile(tx!("d.otwl"), format!("{}-{}", s["otWins"], s["otLosses"]), if mvps > 0.0 { format!("{} × {}", tx!("d.st.mvp"), num(mvps, 0)) } else { String::new() }),
-                    tile(tx!("d.st.time"), text::dur(s["timePlayedSec"].as_f64().unwrap_or(0.0)), tx!("d.st.goalsFA", f = num(s["goalsFor"].as_f64().unwrap_or(0.0), 0), a = num(s["goalsAgainst"].as_f64().unwrap_or(0.0), 0))),
+                    tile(
+                        tx!("d.st.time"),
+                        text::dur(s["timePlayedSec"].as_f64().unwrap_or(0.0)),
+                        tx!("d.st.goalsFA", f = num(s["goalsFor"].as_f64().unwrap_or(0.0), 0), a = num(s["goalsAgainst"].as_f64().unwrap_or(0.0), 0)),
+                    ),
                 ],
             );
             ui.add_space(10.0);
@@ -979,7 +987,13 @@ fn tiles(ui: &mut Ui, items: Vec<Tile>) {
     let gap = 10.0;
     let width = ui.available_width();
     let per_row = (((width + gap) / (160.0 + gap)).floor() as usize).clamp(1, items.len().max(1));
-    let per_row = if per_row >= items.len() { items.len() } else if per_row >= 3 { 3 } else { per_row };
+    let per_row = if per_row >= items.len() {
+        items.len()
+    } else if per_row >= 3 {
+        3
+    } else {
+        per_row
+    };
     for row in items.chunks(per_row.max(1)) {
         ui.columns(per_row.max(1), |cols| {
             for (col, t) in cols.iter_mut().zip(row) {
