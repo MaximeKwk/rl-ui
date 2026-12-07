@@ -2,12 +2,15 @@
 //! serveur local des overlays OBS (HTTP + WebSocket) et intégrations (OBS, Streamlabs, Twitch, thèmes).
 
 pub mod caster;
+pub mod caster_assets;
 pub mod compose;
+pub mod fetch;
 pub mod i18n;
 pub mod insights;
 pub mod journal;
 pub mod json_framer;
 pub mod jsval;
+pub mod market;
 pub mod migrate;
 pub mod mmr;
 pub mod playlists;
