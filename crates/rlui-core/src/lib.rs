@@ -12,6 +12,7 @@ pub mod playlists;
 pub mod record;
 pub mod rl_config;
 pub mod rl_log_watcher;
+pub mod scenarios;
 pub mod settings;
 pub mod stats;
 pub mod stats_api;
