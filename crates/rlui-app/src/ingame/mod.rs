@@ -210,6 +210,21 @@ impl Overlay {
         self.status
     }
 
+    /// Image de l'overlay à sa prochaine repeinte (pixels RGBA prémultipliés, transparence comprise) : aperçu de
+    /// la page « En jeu », captures de l'exemple `ingame_demo`. Sans effet si l'overlay n'est pas ouvert.
+    pub fn screenshot(&self, ctx: &Context, done: impl FnOnce(Arc<eframe::egui::ColorImage>) + Send + 'static) -> bool {
+        if !self.open {
+            return false;
+        }
+        ctx.send_viewport_cmd_to(viewport_id(), eframe::egui::ViewportCommand::Screenshot(eframe::egui::ScreenshotCallback::new(done)));
+        true
+    }
+
+    /// La fenêtre de l'overlay est trouvée et calée sur la zone de jeu.
+    pub fn is_placed(&self) -> bool {
+        self.placed.is_some_and(|(_, visible)| visible)
+    }
+
     /// Événement du flux caster (`casterEvent`) : un but montre le bandeau avec le buteur, la passe et la vitesse.
     pub fn caster_event(&mut self, ctx: &Context, e: &Value, mph: bool) {
         let Some(g) = GoalView::from_event(e, mph) else { return };
@@ -298,7 +313,9 @@ impl Overlay {
             .with_active(false)
             .with_has_shadow(false)
             .with_resizable(false)
-            .with_visible(false)
+            // créée hors de l'écran puis calée par `place` (pas de `with_visible(false)` : winit croirait la fenêtre
+            // cachée et eframe ne la peindrait jamais)
+            .with_position([-32000.0, -32000.0])
             .with_inner_size([400.0, 300.0]);
         ctx.show_viewport_deferred(viewport_id(), builder, move |ui, _class| {
             let ctx = ui.ctx().clone();
