@@ -21,7 +21,7 @@ mod shots;
 mod stats;
 mod stream;
 pub mod style;
-mod text;
+pub mod text;
 mod widgets;
 
 use eframe::egui::{
@@ -202,6 +202,31 @@ impl App {
         self.d = d;
         self.p = p;
         self.rev += 1;
+    }
+
+    /// Relit l'état du moteur s'il a changé (aussi appelé fenêtre cachée, par la zone de notification).
+    pub fn sync(&mut self) {
+        if self.dirty.swap(false, Ordering::AcqRel) {
+            self.refresh();
+        }
+    }
+
+    /// État du tableau de bord (`dashboard_state` : réglages complets sous `settings`).
+    pub fn dashboard(&self) -> &Value {
+        &self.d
+    }
+
+    /// État public (le message `state` des overlays web).
+    pub fn public(&self) -> &Value {
+        &self.p
+    }
+
+    /// Lien `rlui://theme/<id>` : la galerie s'ouvre filtrée sur ce thème (rien n'est installé sans un clic).
+    pub fn open_market(&mut self, id: &str) {
+        self.page = Page::Overlays;
+        self.ov.tab = overlays::Tab::Market;
+        self.ov.market_query = id.to_owned();
+        self.ctx.request_repaint();
     }
 
     // ------------------------------------------------------------ réglages
@@ -532,9 +557,7 @@ impl eframe::App for App {
         for job in jobs {
             job(self);
         }
-        if self.dirty.swap(false, Ordering::AcqRel) {
-            self.refresh();
-        }
+        self.sync();
         self.sync_theme(&ctx);
         self.handle_drops(&ctx);
         let p = pal();

@@ -32,7 +32,7 @@ pub struct State {
     /// Galerie : catalogue chargé, en cours de chargement, recherche.
     market: Option<Value>,
     market_busy: bool,
-    market_query: String,
+    pub(super) market_query: String,
 }
 
 pub const TYPES: [&str; 6] = ["win", "loss", "overtime", "ot_win", "ot_loss", "streak"];

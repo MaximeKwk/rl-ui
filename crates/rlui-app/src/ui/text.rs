@@ -90,6 +90,10 @@ pub fn n(key: &str) -> &str {
             "Activé, rien à afficher pour l'instant (le compteur « boost » apparaît pendant une partie)",
         ),
         "ig.fullscreen" => ("Rocket League is in exclusive fullscreen", "Rocket League est en plein écran exclusif"),
+        "ig.logFullscreen" => (
+            "In-game overlay: Rocket League is in exclusive fullscreen, nothing can be drawn over it. Switch to Borderless (Settings → Video → Display mode).",
+            "Overlay en jeu : Rocket League est en plein écran exclusif, rien ne peut s'afficher par-dessus. Passe en « Sans bordure » (Réglages → Vidéo → Mode d'affichage).",
+        ),
         "ig.fullscreenHelp" => (
             "Nothing can be drawn over an exclusive fullscreen game. In Rocket League: Settings → Video → Display mode → Borderless (same look, same performance).",
             "Rien ne peut s'afficher par-dessus un jeu en plein écran exclusif. Dans Rocket League : Réglages → Vidéo → Mode d'affichage → Sans bordure (même rendu, mêmes performances).",
