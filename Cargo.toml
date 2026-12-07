@@ -19,6 +19,10 @@ uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 aes-gcm = "0.10"
 getrandom = "0.4"
+tokio-tungstenite = "0.30"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+unicode-normalization = "0.1"
+regex-lite = "0.1"
 windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Security_Cryptography",
