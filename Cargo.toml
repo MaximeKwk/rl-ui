@@ -44,6 +44,15 @@ windows = { version = "0.101", features = [
   "Win32_Storage_FileSystem",
   "Win32_System_Time",
 ] }
+# Étape 4 (intégrations) : empreintes, zip, galerie, Twitch (wss), dates locales du diagnostic, thèmes perso surveillés
+sha2 = "0.10"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+notify = { version = "8", default-features = false }
 
 # Exécutable léger et rapide : optimisation complète, un seul module de code, symboles retirés.
 [profile.release]
