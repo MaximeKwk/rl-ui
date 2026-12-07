@@ -20,6 +20,14 @@ uuid.workspace = true
 base64.workspace = true
 aes-gcm.workspace = true
 getrandom.workspace = true
+sha2.workspace = true
+flate2.workspace = true
+url.workspace = true
+reqwest.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+chrono.workspace = true
+notify.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true

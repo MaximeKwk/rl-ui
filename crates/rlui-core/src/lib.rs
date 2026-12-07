@@ -2,10 +2,12 @@
 //! serveur local des overlays OBS (HTTP + WebSocket) et intégrations (OBS, Streamlabs, Twitch, thèmes).
 
 pub mod caster;
+pub mod compose;
 pub mod i18n;
 pub mod insights;
 pub mod journal;
 pub mod json_framer;
+pub mod jsval;
 pub mod migrate;
 pub mod mmr;
 pub mod playlists;
@@ -17,8 +19,12 @@ pub mod stats;
 pub mod stats_api;
 pub mod store;
 pub mod text_export;
+pub mod theme_format;
+pub mod theme_starters;
+pub mod themes;
 pub mod tracker;
 pub mod util;
 pub mod vault;
+pub mod zip;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
