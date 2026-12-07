@@ -18,9 +18,15 @@ tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+# Bureau (étape 5) : zone de notification (menu muda inclus), raccourcis globaux, icône PNG, mise à jour (SHA-512)
+tray-icon = { version = "0.28", default-features = false }
+global-hotkey = "0.11"
+png = "0.18"
+sha2.workspace = true
+base64.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_System_Pipes", "Win32_System_IO", "Win32_Security", "Win32_System_RemoteDesktop"] }
 
 # Polices de l'interface : les WOFF2 de web/assets/fonts décodés en TTF au build (build.rs).
 [build-dependencies]

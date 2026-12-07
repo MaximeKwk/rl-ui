@@ -80,9 +80,9 @@ mod imp {
     use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::WindowsAndMessaging::{
-        DispatchMessageW, EnumWindows, GetClientRect, GetForegroundWindow, GetMessageW, GetWindow, GetWindowThreadProcessId, IsIconic,
+        DispatchMessageW, EnumWindows, GWL_EXSTYLE, GetClientRect, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic,
         IsWindow, IsWindowVisible, SetTimer, TranslateMessage, EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND,
-        EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GW_OWNER, MSG, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WM_TIMER,
+        EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, GW_OWNER, MSG, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WM_TIMER, WS_EX_TOOLWINDOW,
     };
 
     thread_local! {
@@ -148,6 +148,11 @@ mod imp {
             let s = unsafe { &mut *(lp.0 as *mut Search) };
             unsafe {
                 if !IsWindowVisible(hwnd).as_bool() || GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+                    return true.into();
+                }
+                // fenêtres « outil » (hors barre des tâches) : jamais la fenêtre principale du jeu ; c'est le cas de
+                // l'overlay lui-même, quand la cible est notre propre exécutable (exemple ingame_demo)
+                if GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW.0 as isize != 0 {
                     return true.into();
                 }
                 let mut pid = 0u32;
