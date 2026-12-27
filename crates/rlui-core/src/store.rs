@@ -19,6 +19,8 @@ pub const MAX_MATCHES: usize = 20_000;
 pub const MAX_SESSIONS: usize = 200;
 /// Délai de regroupement des écritures.
 pub const SAVE_DELAY_MS: u64 = 250;
+/// Attente avant de réessayer une écriture qui a échoué (disque plein, fichier tenu par un antivirus…).
+pub const RETRY_DELAY_MS: u64 = 5000;
 
 pub struct Data {
     pub version: Value,
@@ -78,6 +80,11 @@ pub struct Store {
     unreadable: Vec<(&'static str, &'static str, String)>,
     dirty: bool,
     on_save: Option<SaveHook>,
+    /// data.json existe mais n'a pas pu être lu : mis de côté avant la prochaine écriture, jamais écrasé.
+    main_unreadable: bool,
+    /// Au démarrage, data.json était illisible (la copie de secours ou des données neuves l'ont remplacé).
+    recovered: bool,
+    last_error: Option<String>,
 }
 
 impl Store {
@@ -85,8 +92,21 @@ impl Store {
     pub fn open(dir: &Path, vault: Vault) -> Store {
         let _ = std::fs::create_dir_all(dir);
         let file = dir.join("data.json");
-        let mut st = Store { dir: dir.to_path_buf(), file, vault, data: Data::base(), plain_secrets: false, unreadable: Vec::new(), dirty: false, on_save: None };
+        let mut st = Store {
+            dir: dir.to_path_buf(),
+            file,
+            vault,
+            data: Data::base(),
+            plain_secrets: false,
+            unreadable: Vec::new(),
+            dirty: false,
+            on_save: None,
+            main_unreadable: false,
+            recovered: false,
+            last_error: None,
+        };
         st.data = st.load();
+        st.recovered = st.main_unreadable;
         // secrets encore en clair (ou au format de la v2) : on les chiffre tout de suite
         if st.plain_secrets && st.vault.available() {
             let _ = st.write();
@@ -97,11 +117,13 @@ impl Store {
     fn load(&mut self) -> Data {
         let bak = bak_path(&self.file);
         for f in [self.file.clone(), bak] {
-            let bytes = match std::fs::read(&f) {
+            let is_main = f == self.file;
+            let bytes = match read_patiently(&f) {
                 Ok(b) => b,
                 Err(e) => {
                     if e.kind() != std::io::ErrorKind::NotFound {
                         eprintln!("[store] lecture impossible {} : {e}", f.display());
+                        self.main_unreadable |= is_main;
                     }
                     continue;
                 }
@@ -112,11 +134,13 @@ impl Store {
                 Ok(v) => v,
                 Err(e) => {
                     eprintln!("[store] lecture impossible {} : {e}", f.display());
+                    self.main_unreadable |= is_main;
                     continue;
                 }
             };
             let Value::Object(mut raw) = raw else {
                 eprintln!("[store] lecture impossible {} : objet attendu", f.display());
+                self.main_unreadable |= is_main;
                 continue;
             };
             let mut data = Data::base();
@@ -222,6 +246,21 @@ impl Store {
         self.dirty
     }
 
+    /// Pourquoi la dernière écriture a échoué (`None` : tout est enregistré ou en attente normale).
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
+    }
+
+    /// data.json était illisible au démarrage.
+    pub fn recovered(&self) -> bool {
+        self.recovered
+    }
+
+    /// Délai avant la prochaine écriture : court d'habitude, plus long après un échec.
+    pub fn save_delay_ms(&self) -> u64 {
+        if self.last_error.is_some() { RETRY_DELAY_MS } else { SAVE_DELAY_MS }
+    }
+
     /// Écrit maintenant si des changements attendent.
     pub fn flush(&mut self) {
         if self.dirty {
@@ -246,14 +285,19 @@ impl Store {
         })
     }
 
-    /// Écriture atomique immédiate.
+    /// Écriture atomique immédiate. En cas d'échec, les données restent à écrire.
     pub fn write(&mut self) -> Result<(), String> {
-        self.dirty = false;
         let res = (|| -> Result<(), String> {
             let json = self.to_json().map_err(|e| e.to_string())?;
             let tmp = self.file.with_extension("json.tmp");
-            std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
-            if self.file.exists() {
+            write_synced(&tmp, json.as_bytes()).map_err(|e| e.to_string())?;
+            if self.main_unreadable {
+                // fichier illisible : gardé à côté (récupérable à la main), et la copie de secours reste intacte
+                if self.file.exists() {
+                    std::fs::rename(&self.file, self.dir.join(format!("data.illisible-{}.json", now_ms()))).map_err(|e| e.to_string())?;
+                }
+                self.main_unreadable = false;
+            } else if self.file.exists() {
                 let _ = std::fs::copy(&self.file, bak_path(&self.file));
             }
             std::fs::rename(&tmp, &self.file).map_err(|e| e.to_string())
@@ -261,6 +305,8 @@ impl Store {
         if let Err(e) = &res {
             eprintln!("[store] écriture impossible : {e}");
         }
+        self.dirty = res.is_err();
+        self.last_error = res.as_ref().err().cloned();
         res
     }
 
@@ -420,6 +466,29 @@ impl Store {
     }
 }
 
+/// Lecture qui patiente un peu si le fichier est tenu par un autre programme (antivirus, synchronisation…).
+fn read_patiently(f: &Path) -> std::io::Result<Vec<u8>> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && tries < 5 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            r => return r,
+        }
+    }
+}
+
+/// Écrit et attend que le contenu soit vraiment sur le disque : une coupure de courant juste après le
+/// renommage ne laisse pas un fichier vide.
+fn write_synced(f: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut h = std::fs::File::create(f)?;
+    h.write_all(bytes)?;
+    h.sync_all()
+}
+
 fn bak_path(file: &Path) -> PathBuf {
     let mut s = file.as_os_str().to_owned();
     s.push(".bak");
@@ -540,6 +609,43 @@ pub(crate) mod tests {
         let again = Store::open(&d.0, Vault::none());
         assert_eq!(again.data.matches.len(), 1);
         assert!(!d.0.join("data.json.tmp").exists());
+    }
+
+    #[test]
+    fn fichier_abime_mis_de_cote_et_copie_de_secours_intacte() {
+        let d = TmpDir::new();
+        let mut st = Store::open(&d.0, Vault::none());
+        assert!(!st.recovered());
+        st.add_match(rec("a", "W", 1));
+        st.write().unwrap();
+        st.write().unwrap();
+        let bak = std::fs::read_to_string(d.0.join("data.json.bak")).unwrap();
+        std::fs::write(d.0.join("data.json"), "{ abîmé").unwrap();
+        let mut again = Store::open(&d.0, Vault::none());
+        assert!(again.recovered());
+        again.write().unwrap();
+        assert_eq!(std::fs::read_to_string(d.0.join("data.json.bak")).unwrap(), bak);
+        let kept: Vec<_> = std::fs::read_dir(&d.0).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("data.illisible-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read_to_string(kept[0].path()).unwrap(), "{ abîmé");
+        assert_eq!(Store::open(&d.0, Vault::none()).data.matches.len(), 1);
+    }
+
+    #[test]
+    fn ecriture_ratee_reessayee() {
+        let d = TmpDir::new();
+        let mut st = Store::open(&d.0, Vault::none());
+        // un dossier à la place du fichier temporaire : l'écriture échoue
+        let tmp = d.0.join("data.json.tmp");
+        std::fs::create_dir(&tmp).unwrap();
+        st.add_match(rec("a", "W", 1));
+        st.flush();
+        assert!(st.is_dirty() && st.last_error().is_some());
+        assert_eq!(st.save_delay_ms(), RETRY_DELAY_MS);
+        std::fs::remove_dir(&tmp).unwrap();
+        st.flush();
+        assert!(!st.is_dirty() && st.last_error().is_none());
+        assert_eq!(Store::open(&d.0, Vault::none()).data.matches.len(), 1);
     }
 
     #[test]

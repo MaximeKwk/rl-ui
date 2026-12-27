@@ -33,5 +33,9 @@ webpki-roots.workspace = true
 chrono.workspace = true
 notify.workspace = true
 
+# Développement sur Mac : `notify` a besoin d'y choisir son moteur de surveillance
+[target.'cfg(target_os = "macos")'.dependencies]
+notify = { workspace = true, features = ["macos_fsevent"] }
+
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true

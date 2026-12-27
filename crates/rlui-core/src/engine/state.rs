@@ -232,6 +232,9 @@ impl Core {
             data_dir: &self.data_dir,
             matches: self.store.data.matches.len(),
             sessions: self.store.data.sessions.len(),
+            server_port: self.server.port,
+            save_error: self.store.last_error(),
+            recovered: self.store.recovered(),
         };
         f(&d)
     }

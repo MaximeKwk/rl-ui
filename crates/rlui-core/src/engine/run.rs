@@ -284,13 +284,7 @@ impl Engine {
         self.inner.chat.start();
         self.inner.bridge.apply();
 
-        let port = self.start_server().await?;
-        let wanted = self.with(|c| c.store.settings().num_at("port").unwrap_or(5757.0));
-        if f64::from(port) != wanted {
-            self.with(|c| c.log(tr!("s.portBusy", p = wanted, q = port), "warn"));
-        }
-
-        // Rocket League lancé ?
+        // Rocket League lancé ? (avant le serveur : utile même s'il ne peut pas démarrer)
         let me = self.clone();
         self.spawn(async move {
             let mut every = tokio::time::interval(Duration::from_millis(RL_CHECK_MS));
@@ -301,6 +295,12 @@ impl Engine {
                 me.with(|c| c.set_rl_running(running));
             }
         });
+
+        let port = self.start_server().await?;
+        let wanted = self.with(|c| c.store.settings().num_at("port").unwrap_or(5757.0));
+        if f64::from(port) != wanted {
+            self.with(|c| c.log(tr!("s.portBusy", p = wanted, q = port), "warn"));
+        }
 
         self.with(|c| {
             c.write_text();
@@ -361,7 +361,14 @@ impl Engine {
         self.inner.chat.stop();
         self.inner.bridge.stop();
         self.stop_server().await;
-        self.with(|c| c.store.flush());
+        // dernière chance : un fichier tenu un instant par un autre programme ne fait pas perdre la session
+        for _ in 0..5 {
+            self.with(|c| c.store.flush());
+            if !self.with(|c| c.store.is_dirty()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
     }
 
     // ---------------------------------------------------------------- serveur

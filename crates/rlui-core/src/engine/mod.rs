@@ -273,7 +273,7 @@ impl Core {
         }
         if self.save_due.is_some_and(|t| t <= now) {
             self.save_due = None;
-            self.store.flush();
+            self.save_now();
         }
         self.after();
     }
@@ -281,8 +281,19 @@ impl Core {
     /// À la fin de chaque opération : écriture de data.json regroupée (250 ms) si quelque chose a changé.
     pub(crate) fn after(&mut self) {
         if self.store.is_dirty() && self.save_due.is_none() {
-            self.save_due = Some(self.now() + crate::store::SAVE_DELAY_MS as i64);
+            self.save_due = Some(self.now() + self.store.save_delay_ms() as i64);
             self.wake.notify_one();
+        }
+    }
+
+    /// Écrit data.json ; un échec (puis le retour à la normale) est dit une fois dans le journal.
+    fn save_now(&mut self) {
+        let failing = self.store.last_error().is_some();
+        self.store.flush();
+        match self.store.last_error().map(str::to_owned) {
+            Some(e) if !failing => self.log(tr!("s.saveFail", e = e), "error"),
+            None if failing => self.log(tr!("s.saveBack"), "info"),
+            _ => {}
         }
     }
 
@@ -370,6 +381,9 @@ impl Core {
     /// configuration Stats API du jeu.
     pub fn prepare(&mut self) {
         let now = self.now();
+        if self.store.recovered() {
+            self.log(tr!("s.dg.storageRecovered"), "warn");
+        }
         self.store.auto_reset_if_idle(now);
         self.refresh_rl_config();
         self.after();

@@ -7,6 +7,7 @@ pub mod compose;
 pub mod diagnostic;
 pub mod engine;
 pub mod fetch;
+pub mod folders;
 pub mod hub;
 pub mod i18n;
 pub mod insights;

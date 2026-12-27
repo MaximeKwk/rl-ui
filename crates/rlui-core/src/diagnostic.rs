@@ -42,6 +42,12 @@ pub struct DiagCore<'a> {
     pub data_dir: &'a Path,
     pub matches: usize,
     pub sessions: usize,
+    /// Port du serveur des overlays (0 : arrêté).
+    pub server_port: u16,
+    /// Dernière écriture de data.json ratée : pourquoi.
+    pub save_error: Option<&'a str>,
+    /// data.json était illisible au démarrage.
+    pub recovered: bool,
 }
 
 fn local(ms: i64) -> Option<chrono::DateTime<Local>> {
@@ -206,12 +212,26 @@ pub fn checks(core: &DiagCore) -> Vec<Check> {
         }
     }
 
+    // port occupé : les overlays sont servis ailleurs, et les adresses déjà posées dans OBS ne marchent plus
+    let wanted = s.get("port").and_then(Value::as_f64).filter(|p| (1.0..=65535.0).contains(p)).unwrap_or(5757.0) as u16;
+    match core.server_port {
+        0 => add("server", "bad", tr!("s.dg.serverOff"), None),
+        p if p != wanted => add("server", "warn", tr!("s.dg.serverMoved", p = wanted, q = p), None),
+        p => add("server", "ok", tr!("s.dg.serverOk", p = p), None),
+    }
+
     let n: f64 = core.overlay_clients.values().map(|v| jsval::to_number(Some(v))).sum();
     if n != 0.0 && !n.is_nan() {
         let l = core.overlay_clients.keys().cloned().collect::<Vec<_>>().join(", ");
         add("overlays", "ok", i18n::tn("s.dg.overlays", n, &[("l", l)]), None);
     } else {
         add("overlays", "idle", tr!("s.dg.overlaysNone"), Some("overlays"));
+    }
+
+    match core.save_error {
+        Some(e) => add("storage", "bad", tr!("s.dg.storageFail", e = e), None),
+        None if core.recovered => add("storage", "warn", tr!("s.dg.storageRecovered"), None),
+        None => add("storage", "ok", tr!("s.dg.storageOk"), None),
     }
 
     match core.journal.last() {
@@ -403,13 +423,35 @@ fn arch() -> &'static str {
     }
 }
 
+/// Remplace le dossier personnel (qui contient le nom Windows) par `~`, sans tenir compte de la casse.
+fn hide_home(text: &str, home: &str) -> String {
+    let home = home.trim_end_matches(['\\', '/']);
+    if home.is_empty() {
+        return text.to_owned();
+    }
+    // (casse ASCII seulement : les positions restent les mêmes dans les deux textes)
+    let (low, h) = (text.to_ascii_lowercase(), home.to_ascii_lowercase());
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    for (i, _) in low.match_indices(&h) {
+        // `C:\Users\max` n'est pas le début de `C:\Users\maxime`
+        if !text[i + h.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '.') {
+            out.push_str(&text[from..i]);
+            out.push('~');
+            from = i + h.len();
+        }
+    }
+    out.push_str(&text[from..]);
+    out
+}
+
 /// Texte à envoyer pour demander de l'aide : ni clé d'accès, ni jeton, ni identifiant de compte, ni nom d'autres joueurs.
 pub fn report(core: &DiagCore) -> String {
     let s = core.settings;
     let lw = core.log_watcher;
     let api = core.api;
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
-    let tidy = |p: &str| if home.is_empty() { p.to_owned() } else { p.replace(&home, "~") };
+    let tidy = |p: &str| hide_home(p, &home);
     let mark = |l: &str| match l {
         "ok" => "OK ",
         "warn" => "!  ",
@@ -426,7 +468,7 @@ pub fn report(core: &DiagCore) -> String {
     l.push(String::new());
     l.push(format!("== {} ==", tr!("s.dg.reportChecks")));
     for c in checks(core) {
-        l.push(format!("{}{} : {}", mark(&c.level), c.title, c.detail));
+        l.push(format!("{}{} : {}", mark(&c.level), c.title, tidy(&c.detail)));
     }
     l.push(String::new());
     l.push(format!("== {} ==", tr!("s.dg.reportSettings")));
@@ -505,7 +547,7 @@ pub fn report(core: &DiagCore) -> String {
     for x in &logs[logs.len().saturating_sub(60)..] {
         let at = local(jsval::to_number(x.get("at")) as i64).map(|d| time_hms(&d)).unwrap_or_default();
         let level = if jsval::is_str(x.get("level"), "info") { String::new() } else { format!("({}) ", js(x.get("level"))) };
-        l.push(format!("[{at}] {level}{}", js(x.get("msg"))));
+        l.push(format!("[{at}] {level}{}", tidy(&js(x.get("msg")))));
     }
     l.join("\n")
 }
@@ -561,6 +603,9 @@ mod tests {
             data_dir: Path::new("C:\\Données\\RL-UI"),
             matches: 1,
             sessions: 1,
+            server_port: 5757,
+            save_error: None,
+            recovered: false,
         }
     }
 
@@ -573,7 +618,7 @@ mod tests {
         let c = core(&f, &has, &tracks);
         let list = checks(&c);
         let ids: Vec<&str> = list.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, ["game", "api", "log", "account", "counting", "mmr", "overlays", "last"]);
+        assert_eq!(ids, ["game", "api", "log", "account", "counting", "mmr", "server", "overlays", "storage", "last"]);
         let lv = |id: &str| list.iter().find(|c| c.id == id).unwrap().clone();
         assert_eq!(lv("api").detail, "The game is sending its data (WebSocket).");
         assert_eq!(lv("account").detail, "Recognized: Zoxam (Steam).");
@@ -607,6 +652,36 @@ mod tests {
         let gone = |_: &str| false;
         let c2 = core(&f, &gone, &tracks);
         assert_eq!(journal_view(&c2, false)[1]["label"], "Removed by you");
+    }
+
+    #[test]
+    fn serveur_et_enregistrement() {
+        set_thread_lang(Some(Lang::En));
+        let f = fixture();
+        let (has, tracks) = (|_: &str| true, |_: &Value| true);
+        let level = |c: &DiagCore, id: &str| checks(c).into_iter().find(|c| c.id == id).unwrap();
+        let mut c = core(&f, &has, &tracks);
+        assert_eq!(level(&c, "server").level, "ok");
+        assert_eq!(level(&c, "storage").level, "ok");
+        c.server_port = 5758;
+        let s = level(&c, "server");
+        assert_eq!(s.level, "warn");
+        assert!(s.detail.contains("5757") && s.detail.contains("5758"), "{}", s.detail);
+        c.server_port = 0;
+        assert_eq!(level(&c, "server").level, "bad");
+        c.recovered = true;
+        assert_eq!(level(&c, "storage").level, "warn");
+        c.save_error = Some("disk full");
+        let s = level(&c, "storage");
+        assert!(s.level == "bad" && s.detail.contains("disk full"), "{}", s.detail);
+    }
+
+    #[test]
+    fn dossier_personnel_masque() {
+        let h = "C:\\Users\\Zoé";
+        assert_eq!(hide_home("Écrit : c:\\users\\Zoé\\Docs, C:\\Users\\Zoé", h), "Écrit : ~\\Docs, ~");
+        assert_eq!(hide_home("C:\\Users\\Zoélie\\x", h), "C:\\Users\\Zoélie\\x");
+        assert_eq!(hide_home("rien", ""), "rien");
     }
 
     #[test]

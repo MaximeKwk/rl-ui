@@ -36,7 +36,7 @@ fn web_dir() -> PathBuf {
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
     let data_dir = env_path("RLUI_DATA").unwrap_or_else(|| env_path("APPDATA").unwrap_or_else(home).join("RL-UI"));
-    let documents_dir = env_path("RLUI_DOCS").unwrap_or_else(|| home().join("Documents"));
+    let documents_dir = env_path("RLUI_DOCS").unwrap_or_else(|| rlui_core::folders::documents_dir(&home()));
     let hooks = Hooks {
         open_path: Some(Arc::new(|p: &Path| Command::new("explorer").arg(p).spawn().is_ok())),
         open_external: Some(Arc::new(|url: &str| Command::new("cmd").args(["/c", "start", "", url]).spawn().is_ok())),

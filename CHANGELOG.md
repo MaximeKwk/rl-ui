@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Documents folder moved by OneDrive**: version 3 looked for the game's log and settings in `C:\Users\<you>\Documents` only. It now asks Windows where Documents really is, as version 2 did: your account, game mode and real MMR are read again on those PCs.
+- **Your data is safer**: when `data.json` cannot be saved (disk full, file held by an antivirus…), RL-UI keeps trying and says so, instead of silently dropping the change. A data file that cannot be read is set aside instead of being overwritten, and no longer replaces the backup copy.
+- **Diagnostic**: two new checks, *Overlay server* (tells you when the port was taken and the addresses in OBS no longer match) and *Your data*. If the overlay server cannot start, the app says so.
+- **Diagnostic report**: your Windows user folder is hidden everywhere in the report, event log included.
+- The Diagnostic page follows a language change right away, and no longer copies the whole match list on every redraw.
+
 ## 3.0.2
 
 - **In-game overlay: the caster view only when you spectate**. Version 3.0.1 showed it instead of your counter as soon as a match was running, free play included. Your counter now stays on screen whenever you play, and the caster view (scorebug, players' boost, followed player, goal banner) only replaces it when you watch a match you are not playing in.

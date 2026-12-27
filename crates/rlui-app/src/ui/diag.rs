@@ -15,20 +15,24 @@ pub struct State {
     /// Journal des parties vues (lu à la demande : il porte la trace technique de chaque partie).
     journal: Value,
     rev: Option<i64>,
+    /// Langue des textes du journal (ils sont écrits par le moteur).
+    lang: &'static str,
     /// Joueur choisi pour une partie à compter (« qui étais-tu ? »).
     players: HashMap<String, i64>,
 }
 
 impl Default for State {
     fn default() -> State {
-        State { journal: Value::Null, rev: None, players: HashMap::new() }
+        State { journal: Value::Null, rev: None, lang: "", players: HashMap::new() }
     }
 }
 
 impl App {
     pub(super) fn diag(&mut self, ui: &mut Ui) {
         let rev = self.d["diag"]["rev"].as_i64();
-        if self.diag.rev.is_none() || self.diag.rev != rev {
+        let lang = rlui_core::i18n::lang().code();
+        if self.diag.rev.is_none() || self.diag.rev != rev || self.diag.lang != lang {
+            self.diag.lang = lang;
             self.diag.journal = self.engine.with(|c| c.diagnostic());
             self.diag.rev = self.diag.journal["rev"].as_i64().or(rev).or(Some(0));
         }
@@ -64,7 +68,7 @@ impl App {
         let path = dir.join(name);
         let ok = !dir.as_os_str().is_empty() && std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, report).is_ok();
         if !ok {
-            self.toast_err(tx!("d.dg.reportFail"));
+            self.toast_err(tx!("d.dg.reportSaveFail"));
             return;
         }
         self.toast(format!("{} · {}", n("saved"), path.display()));
@@ -136,7 +140,9 @@ impl App {
 
     fn dg_journal(&mut self, ui: &mut Ui) {
         let p = pal();
-        let list = self.diag.journal["journal"].as_array().cloned().unwrap_or_default();
+        // (emprunté le temps du dessin : le journal et ses traces ne sont pas recopiés à chaque image)
+        let journal = std::mem::take(&mut self.diag.journal);
+        let list = journal["journal"].as_array().map(Vec::as_slice).unwrap_or_default();
         let mut count: Option<(String, Option<i64>, Option<&'static str>)> = None;
         let mut remove = None;
         card(ui, |ui| {
@@ -153,7 +159,7 @@ impl App {
             if list.is_empty() {
                 w::empty(ui, &tx!("d.dg.empty"));
             }
-            for e in &list {
+            for e in list {
                 let id = e.str_at("id").to_owned();
                 let kind = if e.truthy_at("removed") {
                     "rm"
@@ -250,6 +256,7 @@ impl App {
                 ui.add_space(8.0);
             }
         });
+        self.diag.journal = journal;
         if let Some((id, player, res)) = count {
             self.count_skipped(&id, player, res);
             self.diag.rev = None;

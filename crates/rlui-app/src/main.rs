@@ -140,7 +140,7 @@ fn main() -> eframe::Result {
 
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().thread_name("rlui").build().expect("runtime tokio");
     let data_dir = env_path("RLUI_DATA").unwrap_or_else(|| env_path("APPDATA").unwrap_or_else(home).join("RL-UI"));
-    let documents_dir = env_path("RLUI_DOCS").unwrap_or_else(|| home().join("Documents"));
+    let documents_dir = env_path("RLUI_DOCS").unwrap_or_else(|| rlui_core::folders::documents_dir(&home()));
     let exe = std::env::current_exe().unwrap_or_default();
     let dev = cfg!(debug_assertions);
     let local = local_dir();
@@ -176,6 +176,7 @@ fn main() -> eframe::Result {
     };
     if let Err(e) = rt.block_on(engine.start()) {
         eprintln!("Serveur des overlays : {e}");
+        engine.with(|c| c.log(rlui_core::tr!("s.restartFail", e = e.to_string()), "error"));
     }
 
     // mises à jour depuis les releases (rien en développement ni pour le Store)
