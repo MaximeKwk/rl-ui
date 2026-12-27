@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaximeKwk/rl-ui/releases"><img alt="Version" src="https://img.shields.io/badge/version-3.0.2-2fd2c6?style=flat-square&labelColor=12181b"></a>
-  <img alt="Plateforme" src="https://img.shields.io/badge/Windows-10%20%7C%2011-a996ff?style=flat-square&labelColor=12181b&logo=windows&logoColor=white">
-  <img alt="Rocket League" src="https://img.shields.io/badge/Rocket%20League-Stats%20API%20officielle-2fd2c6?style=flat-square&labelColor=12181b">
-  <img alt="OBS et Streamlabs" src="https://img.shields.io/badge/OBS%20%7C%20Streamlabs-compatible-a996ff?style=flat-square&labelColor=12181b&logo=obsstudio&logoColor=white">
-  <img alt="Sans mod" src="https://img.shields.io/badge/sans%20mod-compatible%20anti--triche-8bd95a?style=flat-square&labelColor=12181b">
-  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-tous%20droits%20r%C3%A9serv%C3%A9s-7e8f94?style=flat-square&labelColor=12181b"></a>
-  <a href="https://ko-fi.com/maximekwk"><img alt="Laisser un pourboire sur Ko-fi" src="https://img.shields.io/badge/Ko--fi-laisser%20un%20pourboire-2fd2c6?style=flat-square&labelColor=12181b&logo=kofi&logoColor=white"></a>
+  <a href="https://github.com/MaximeKwk/rl-ui/releases"><img alt="Version" src="https://img.shields.io/badge/version-3.0.2-c6f24e?style=flat-square&labelColor=15121f"></a>
+  <img alt="Plateforme" src="https://img.shields.io/badge/Windows-10%20%7C%2011-b49aff?style=flat-square&labelColor=15121f&logo=windows&logoColor=white">
+  <img alt="Rocket League" src="https://img.shields.io/badge/Rocket%20League-Stats%20API%20officielle-7d4dff?style=flat-square&labelColor=15121f">
+  <img alt="OBS et Streamlabs" src="https://img.shields.io/badge/OBS%20%7C%20Streamlabs-compatible-b49aff?style=flat-square&labelColor=15121f&logo=obsstudio&logoColor=white">
+  <img alt="Sans mod" src="https://img.shields.io/badge/sans%20mod-compatible%20anti--triche-c6f24e?style=flat-square&labelColor=15121f">
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-tous%20droits%20r%C3%A9serv%C3%A9s-5d5870?style=flat-square&labelColor=15121f"></a>
+  <a href="https://ko-fi.com/maximekwk"><img alt="Laisser un pourboire sur Ko-fi" src="https://img.shields.io/badge/Ko--fi-laisser%20un%20pourboire-7d4dff?style=flat-square&labelColor=15121f&logo=kofi&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="https://github.com/MaximeKwk/rl-ui/releases"><b>Télécharger</b></a> ·
+  <a href="#le-nouveau-look">Nouveau look</a> ·
   <a href="#nouveautés-de-la-version-3">Nouveautés de la V3</a> ·
   <a href="#démarrage-rapide">Démarrage rapide</a> ·
   <a href="#overlays">Overlays</a> ·
@@ -30,8 +31,7 @@
 </p>
 
 <p align="center">
-  <a href="https://maximekwk.github.io/rl-ui/#video"><img src="docs/media/teaser.fr.webp" alt="RL-UI 2 en vidéo" width="840"></a><br>
-  <sub>▶ <a href="https://maximekwk.github.io/rl-ui/#video">Voir la vidéo complète, avec le son (49 s)</a></sub>
+  <img src="docs/images/fr/app-home.png" alt="L'accueil de RL-UI" width="100%">
 </p>
 
 > [!IMPORTANT]
@@ -39,6 +39,43 @@
 > et le journal local du jeu. Il est donc compatible avec l'anti-triche (EAC).
 > L'application n'est pas encore signée numériquement : au premier lancement, Windows SmartScreen peut afficher un avertissement
 > (*Informations complémentaires → Exécuter quand même*).
+
+## Le nouveau look
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/fr/app-home-light.png" alt="Accueil, thème clair"></td>
+    <td width="50%"><img src="docs/images/fr/app-overlays.png" alt="Réglages du compteur"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Clair ou sombre</b><br>Des cartes en verre sur une lueur citron et violette. L'app suit le thème de ton système.</td>
+    <td valign="top"><b>Overlays</b><br>L'aperçu suit tes réglages. <b>Ajouter à OBS</b> pose chaque overlay en un clic une fois OBS connecté.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/fr/app-stats.png" alt="Statistiques"></td>
+    <td><img src="docs/images/fr/app-diagnostic.png" alt="Diagnostic"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Statistiques</b><br>Courbe de MMR, séries, winrate par mode de jeu, sessions comparées entre elles, bilan de session à partager en image, export CSV.</td>
+    <td valign="top"><b>Diagnostic</b><br>Chaque partie vue par RL-UI, avec la raison pour laquelle elle est comptée ou non, et un bouton pour la compter quand même.</td>
+  </tr>
+</table>
+
+## L'overlay en jeu
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/fr/ingame-counter.jpg" alt="Compteur en jeu, à côté de la jauge de boost"></td>
+    <td width="50%"><img src="docs/images/fr/ingame-caster.jpg" alt="Vue caster en jeu"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>En partie</b> : ton compteur, à côté de la jauge de boost</td>
+    <td align="center"><b>En spectateur</b> : scores, boosts, joueur suivi, buts</td>
+  </tr>
+</table>
+
+Affiché par-dessus Rocket League sur ton propre écran, jeu en mode *Sans bordure*. `Ctrl+Alt+Shift+O` l'affiche ou le masque.
+<sub>Images prises sur un décor simulé.</sub>
 
 ## Nouveautés de la version 3
 
@@ -61,40 +98,13 @@ les mêmes overlays et tes mêmes données, pour une fraction du poids.
   (`%APPDATA%\RL-UI`). La version 2 se met à jour toute seule vers la version 3 (ou lance l'installeur) : même dossier,
   mêmes raccourcis, même démarrage avec Windows. Avec le fichier portable, quitte d'abord la version 2 (elles utilisent
   le même port local).
-- Les overlays OBS et leurs URL, les thèmes, l'éditeur de thèmes et la galerie ne changent pas.
-
-## Nouveautés de la version 2
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/fr/app-editor.png" alt="Éditeur de thèmes"></td>
-    <td width="50%"><img src="docs/images/fr/app-gallery.png" alt="Galerie de thèmes"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Éditeur de thèmes</b><br>Dessine ton overlay à la souris : plaques, textes, valeurs en direct, images. Compteur, compteur Boost, alertes, dernières parties, récap et overlay caster, sans toucher un fichier.</td>
-    <td valign="top"><b>Galerie de la communauté</b><br>Des thèmes faits par d'autres joueurs, à installer en un clic. Publie le tien sur <a href="https://kydora.net/marketplace">kydora.net/marketplace</a>.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/fr/app-stats.png" alt="Statistiques"></td>
-    <td><img src="docs/images/fr/app-diagnostic.png" alt="Diagnostic"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Statistiques</b><br>Courbe de MMR, séries, winrate par mode de jeu, sessions comparées entre elles, bilan de session à partager en image, export CSV.</td>
-    <td valign="top"><b>Diagnostic</b><br>Chaque partie vue par RL-UI, avec la raison pour laquelle elle est comptée ou non, et un bouton pour la compter quand même.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/fr/app-home.png" alt="Accueil, thème sombre"></td>
-    <td><img src="docs/images/fr/app-home-light.png" alt="Accueil, thème clair"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Nouvelle identité</b><br>Une interface refaite : accueil guidé, recherche d'un réglage, bulles d'aide, trois nouveaux thèmes d'overlay (Signature, Épuré, Contraste).</td>
-    <td valign="top"><b>Clair ou sombre</b><br>L'app suit le thème de ton système. <b>Ajouter à OBS</b> pose chaque overlay en un clic, ou en glissant le bouton dans OBS.</td>
-  </tr>
-</table>
+- Les URL des overlays OBS, tes thèmes, l'éditeur de thèmes et la galerie ne changent pas.
 
 Le détail de chaque version est dans le [journal des versions](CHANGELOG.md).
 
-## Aperçu
+## Les overlays du stream
+
+<sub>Images prises sur un décor simulé, pas dans le jeu.</sub>
 
 <table>
   <tr>
@@ -102,16 +112,16 @@ Le détail de chaque version est dans le [journal des versions](CHANGELOG.md).
     <td width="50%"><img src="docs/images/fr/alert-overtime.jpg" alt="Alerte overtime"></td>
   </tr>
   <tr>
-    <td align="center"><b>Victoire</b> — score, série, MMR, MVP</td>
-    <td align="center"><b>Overtime</b> — dès que la prolongation commence</td>
+    <td align="center"><b>Victoire</b> : score, série, MMR, MVP</td>
+    <td align="center"><b>Overtime</b> : dès que la prolongation commence</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/fr/alert-ot-win.jpg" alt="Alerte victoire en overtime"></td>
     <td width="50%"><img src="docs/images/fr/alert-loss.jpg" alt="Alerte défaite"></td>
   </tr>
   <tr>
-    <td align="center"><b>Victoire en overtime</b> — but en or</td>
-    <td align="center"><b>Défaite</b> — score et variation de MMR</td>
+    <td align="center"><b>Victoire en overtime</b> : but en or</td>
+    <td align="center"><b>Défaite</b> : score et variation de MMR</td>
   </tr>
 </table>
 
@@ -124,7 +134,7 @@ Le détail de chaque version est dans le [journal des versions](CHANGELOG.md).
     <td><img src="docs/images/fr/history.png" alt="Dernières parties"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/fr/counter-boost.png" alt="Compteur collé à la jauge de boost"></td>
+    <td><img src="docs/images/fr/counter-boost.png" alt="Compteur collé à la jauge de boost" width="460"></td>
   </tr>
   <tr>
     <td align="center">Compteur horizontal, dernières parties, et le mode <b>Boost</b> collé à la jauge du jeu, à la couleur de ton équipe</td>
@@ -184,7 +194,7 @@ L'app vit dans la zone de notification (icône **RL**) ; fermer la fenêtre ne l
 > Pour entendre les alertes sur le stream, coche **« Contrôler l'audio via OBS »** dans les propriétés de la source.
 > Les overlays suivent en direct les réglages du tableau de bord (thème, style, couleurs, textes, sons).
 
-**Mode Boost** — le compteur se cale à gauche de la jauge de boost, son bord suit l'arc de la jauge et il prend la couleur de ton
+**Mode Boost** : le compteur se cale à gauche de la jauge de boost, son bord suit l'arc de la jauge et il prend la couleur de ton
 équipe. Si ton HUD a une autre taille : *Overlays → Compteur → Afficher le repère*, ajuste la taille et la position jusqu'à ce
 que le repère recouvre ta jauge dans OBS, puis masque-le.
 
@@ -196,7 +206,7 @@ que le repère recouvre ta jauge dans OBS, puis masque-le.
 | Compteur | `theme=arena\|broadcast\|minimal` · `layout=horizontal\|vertical\|boost` · `scale=1.3` · `align=left\|center\|right` · `hide=wr,streak,ot,mmr` · `mmr=session\|value\|both` · `bscale` · `bx` · `by` · `guide=1` |
 | Alertes | `pos=center\|top\|bottom` · `scale` · `mute=1` · `only=overtime,ot_win` · `mmr=0` |
 | Dernières parties | `n=5` · `order=old` · `bare=1` · `title=0` |
-| Tous | thème `pack=contraste` · couleurs `win=2ef2a0&loss=ff4d6d&ot=ffb020` · aperçu `preview=1` |
+| Tous | thème `pack=contraste` · couleurs `win=c6f24e&loss=ff6f7d&ot=ffb454` · aperçu `preview=1` |
 
 </details>
 
@@ -257,7 +267,7 @@ Source OBS : `http://127.0.0.1:5757/overlay/caster` en **plein écran**. Pour s�
 | | |
 | --- | --- |
 | **Détection automatique** | Victoire, défaite, overtime, forfait, abandon (défaite en classé), MVP, mode de jeu (2v2 classé, 3v3…) |
-| **MMR réel** | Lu dans le journal du jeu, affiché en **+x** (vert) ou **−x** (rouge) ; estimation immédiate corrigée à la recherche suivante |
+| **MMR réel** | Lu dans le journal du jeu, affiché en **+x** (citron) ou **−x** (rouge) ; estimation immédiate corrigée à la recherche suivante |
 | **Alertes animées** | Victoire, défaite, overtime, victoire / défaite en OT, séries (3, 5, 10…), sons intégrés ou personnalisés |
 | **Mode caster** | Overlay de diffusion pour caster en spectateur : scores, série BO, boost de tous les joueurs, joueur suivi, buts, tableau final |
 | **Thèmes** | DA toute faite ou perso (images, police, couleurs, sons), installables et partageables en .zip |

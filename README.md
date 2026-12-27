@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MaximeKwk/rl-ui/releases"><img alt="Version" src="https://img.shields.io/badge/version-3.0.2-2fd2c6?style=flat-square&labelColor=12181b"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-a996ff?style=flat-square&labelColor=12181b&logo=windows&logoColor=white">
-  <img alt="Rocket League" src="https://img.shields.io/badge/Rocket%20League-official%20Stats%20API-2fd2c6?style=flat-square&labelColor=12181b">
-  <img alt="OBS and Streamlabs" src="https://img.shields.io/badge/OBS%20%7C%20Streamlabs-compatible-a996ff?style=flat-square&labelColor=12181b&logo=obsstudio&logoColor=white">
-  <img alt="No mods" src="https://img.shields.io/badge/no%20mods-anti--cheat%20safe-8bd95a?style=flat-square&labelColor=12181b">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-all%20rights%20reserved-7e8f94?style=flat-square&labelColor=12181b"></a>
-  <a href="https://ko-fi.com/maximekwk"><img alt="Leave a tip on Ko-fi" src="https://img.shields.io/badge/Ko--fi-leave%20a%20tip-2fd2c6?style=flat-square&labelColor=12181b&logo=kofi&logoColor=white"></a>
+  <a href="https://github.com/MaximeKwk/rl-ui/releases"><img alt="Version" src="https://img.shields.io/badge/version-3.0.2-c6f24e?style=flat-square&labelColor=15121f"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-b49aff?style=flat-square&labelColor=15121f&logo=windows&logoColor=white">
+  <img alt="Rocket League" src="https://img.shields.io/badge/Rocket%20League-official%20Stats%20API-7d4dff?style=flat-square&labelColor=15121f">
+  <img alt="OBS and Streamlabs" src="https://img.shields.io/badge/OBS%20%7C%20Streamlabs-compatible-b49aff?style=flat-square&labelColor=15121f&logo=obsstudio&logoColor=white">
+  <img alt="No mods" src="https://img.shields.io/badge/no%20mods-anti--cheat%20safe-c6f24e?style=flat-square&labelColor=15121f">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-all%20rights%20reserved-5d5870?style=flat-square&labelColor=15121f"></a>
+  <a href="https://ko-fi.com/maximekwk"><img alt="Leave a tip on Ko-fi" src="https://img.shields.io/badge/Ko--fi-leave%20a%20tip-7d4dff?style=flat-square&labelColor=15121f&logo=kofi&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="https://github.com/MaximeKwk/rl-ui/releases"><b>Download</b></a> ·
+  <a href="#the-new-look">New look</a> ·
   <a href="#new-in-version-3">New in V3</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#overlays">Overlays</a> ·
@@ -30,8 +31,7 @@
 </p>
 
 <p align="center">
-  <a href="https://maximekwk.github.io/rl-ui/#video"><img src="docs/media/teaser.webp" alt="RL-UI 2 on video" width="840"></a><br>
-  <sub>▶ <a href="https://maximekwk.github.io/rl-ui/#video">Watch the full video, with sound (49 s)</a></sub>
+  <img src="docs/images/app-home.png" alt="The RL-UI home page" width="100%">
 </p>
 
 > [!IMPORTANT]
@@ -39,6 +39,43 @@
 > and the game's local log. It is therefore compatible with the anti-cheat (EAC).
 > The app is not digitally signed yet: on first launch, Windows SmartScreen may show a warning
 > (*More info → Run anyway*).
+
+## The new look
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/app-home-light.png" alt="Home, light theme"></td>
+    <td width="50%"><img src="docs/images/app-overlays.png" alt="Counter settings"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Light or dark</b><br>Glass cards over a lime and violet glow. The app follows your system theme.</td>
+    <td valign="top"><b>Overlays</b><br>The preview follows your settings. <b>Add to OBS</b> places every overlay in one click once OBS is connected.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/app-stats.png" alt="Statistics"></td>
+    <td><img src="docs/images/app-diagnostic.png" alt="Diagnostic"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Statistics</b><br>MMR curve, streaks, win rate by game mode, sessions compared with each other, a session summary to share as an image, CSV export.</td>
+    <td valign="top"><b>Diagnostic</b><br>Every match RL-UI saw, with the reason it was counted or not, and a button to count it anyway.</td>
+  </tr>
+</table>
+
+## The in-game overlay
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/ingame-counter.jpg" alt="In-game counter, next to the boost gauge"></td>
+    <td width="50%"><img src="docs/images/ingame-caster.jpg" alt="In-game caster view"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>While you play</b>: your counter, next to the boost gauge</td>
+    <td align="center"><b>While you spectate</b>: scores, boosts, followed player, goals</td>
+  </tr>
+</table>
+
+Drawn on top of Rocket League on your own screen, with the game in *Borderless* mode. `Ctrl+Alt+Shift+O` shows or hides it.
+<sub>Pictures taken over a simulated backdrop.</sub>
 
 ## New in version 3
 
@@ -60,40 +97,13 @@ the same overlays and your same data, for a fraction of the weight.
 - **Your data stays**: the matches, settings, themes and connections of version 2 are picked up as they are
   (`%APPDATA%\RL-UI`). Version 2 updates itself to version 3 (or run the installer): same folder, same shortcuts, same
   start with Windows. With the portable file, quit version 2 first (both use the same local port).
-- The OBS overlays and their URLs, the themes, the theme editor and the gallery don't change.
-
-## New in version 2
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/app-editor.png" alt="Theme editor"></td>
-    <td width="50%"><img src="docs/images/app-gallery.png" alt="Theme gallery"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Theme editor</b><br>Draw your overlay with the mouse: plates, texts, live values, images. Counter, Boost counter, alerts, recent matches, recap and caster overlay, without touching a file.</td>
-    <td valign="top"><b>Community gallery</b><br>Themes made by other players, installed in one click. Publish yours on <a href="https://kydora.net/marketplace">kydora.net/marketplace</a>.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/app-stats.png" alt="Statistics"></td>
-    <td><img src="docs/images/app-diagnostic.png" alt="Diagnostic"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Statistics</b><br>MMR curve, streaks, win rate by game mode, sessions compared with each other, a session summary to share as an image, CSV export.</td>
-    <td valign="top"><b>Diagnostic</b><br>Every match RL-UI saw, with the reason it was counted or not, and a button to count it anyway.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/app-home.png" alt="Home, dark theme"></td>
-    <td><img src="docs/images/app-home-light.png" alt="Home, light theme"></td>
-  </tr>
-  <tr>
-    <td valign="top"><b>New identity</b><br>A rebuilt interface: guided home page, settings search, help bubbles, three new overlay themes (Signature, Minimal, Contrast).</td>
-    <td valign="top"><b>Light or dark</b><br>The app follows your system theme. <b>Add to OBS</b> places every overlay in one click, or by dragging the button into OBS.</td>
-  </tr>
-</table>
+- The OBS overlay URLs, your themes, the theme editor and the gallery don't change.
 
 Every version is detailed in the [changelog](CHANGELOG.md).
 
-## Preview
+## The stream overlays
+
+<sub>Pictures taken over a simulated backdrop, not in the game.</sub>
 
 <table>
   <tr>
@@ -101,16 +111,16 @@ Every version is detailed in the [changelog](CHANGELOG.md).
     <td width="50%"><img src="docs/images/alert-overtime.jpg" alt="Overtime alert"></td>
   </tr>
   <tr>
-    <td align="center"><b>Victory</b> — score, streak, MMR, MVP</td>
-    <td align="center"><b>Overtime</b> — as soon as overtime starts</td>
+    <td align="center"><b>Victory</b>: score, streak, MMR, MVP</td>
+    <td align="center"><b>Overtime</b>: as soon as overtime starts</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/alert-ot-win.jpg" alt="Overtime victory alert"></td>
     <td width="50%"><img src="docs/images/alert-loss.jpg" alt="Defeat alert"></td>
   </tr>
   <tr>
-    <td align="center"><b>Overtime victory</b> — golden goal</td>
-    <td align="center"><b>Defeat</b> — score and MMR change</td>
+    <td align="center"><b>Overtime victory</b>: golden goal</td>
+    <td align="center"><b>Defeat</b>: score and MMR change</td>
   </tr>
 </table>
 
@@ -123,7 +133,7 @@ Every version is detailed in the [changelog](CHANGELOG.md).
     <td><img src="docs/images/history.png" alt="Recent matches"></td>
   </tr>
   <tr>
-    <td><img src="docs/images/counter-boost.png" alt="Counter next to the boost gauge"></td>
+    <td><img src="docs/images/counter-boost.png" alt="Counter next to the boost gauge" width="460"></td>
   </tr>
   <tr>
     <td align="center">Horizontal counter, recent matches, and <b>Boost</b> mode stuck to the in-game gauge, in your team's color</td>
@@ -195,7 +205,7 @@ the guide covers your gauge in OBS, then hide it.
 | Alerts | `pos=center\|top\|bottom` · `scale` · `mute=1` · `only=overtime,ot_win` · `mmr=0` |
 | Recent matches | `n=5` · `order=old` · `bare=1` · `title=0` |
 | Caster | `hide=bug,boosts,target,goals,feed,post` · `scale` |
-| All | theme `pack=contraste` · colors `win=2ef2a0&loss=ff4d6d&ot=ffb020` · preview `preview=1` |
+| All | theme `pack=contraste` · colors `win=c6f24e&loss=ff6f7d&ot=ffb454` · preview `preview=1` |
 
 </details>
 
@@ -256,7 +266,7 @@ OBS source: `http://127.0.0.1:5757/overlay/caster` in **full screen**. To split 
 | | |
 | --- | --- |
 | **Automatic detection** | Win, loss, overtime, forfeit, early leave (loss in ranked), MVP, game mode (2v2 ranked, 3v3…) |
-| **Real MMR** | Read from the game log, shown as **+x** (green) or **−x** (red); instant estimate corrected at the next search |
+| **Real MMR** | Read from the game log, shown as **+x** (lime) or **−x** (red); instant estimate corrected at the next search |
 | **Animated alerts** | Victory, defeat, overtime, OT victory / defeat, win streaks (3, 5, 10…), built-in or custom sounds |
 | **Caster mode** | Broadcast overlay for casting as a spectator: scores, Bo series, every player's boost, spectated player, goals, final scoreboard |
 | **Themes** | Ready-made or custom looks (images, font, colors, sounds), installable and shareable as .zip |
