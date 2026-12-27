@@ -13,7 +13,7 @@ pub mod watch;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use eframe::egui::{Context, LayerId, ViewportBuilder, ViewportId, vec2};
+use eframe::egui::{Context, LayerId, Rect, ViewportBuilder, ViewportId, vec2};
 use rlui_core::rl_config::WindowMode;
 use serde_json::Value;
 
@@ -23,6 +23,22 @@ use view::{CasterView, Corner, CounterLayout, CounterView, GoalView};
 /// Titre (unique) de la fenêtre de l'overlay : sert à la retrouver pour la placer au pixel près.
 pub const OVERLAY_TITLE: &str = "RL-UI - overlay en jeu";
 const VIEWPORT: &str = "rlui-ingame";
+
+/// Rectangle en pixels écran : x, y, largeur, hauteur.
+type Zone = (i32, i32, i32, i32);
+
+/// Pixels laissés libres à droite et en bas de la zone de jeu. Une fenêtre OpenGL qui couvre exactement l'écran est
+/// prise pour un jeu en plein écran par Windows et certains pilotes (NVIDIA surtout) : elle perd sa transparence et
+/// l'écran devient noir ou clignote.
+const GAP: i32 = 1;
+
+/// Zone de la fenêtre de l'overlay pour cette zone de jeu.
+fn window_rect((x, y, w, h): Zone) -> Zone {
+    (x, y, (w - GAP).max(1), (h - GAP).max(1))
+}
+
+/// Images dessinées hors de l'écran avant de poser la fenêtre sur le jeu.
+const READY_FRAMES: u32 = 2;
 
 /// Identifiant egui du viewport de l'overlay.
 pub fn viewport_id() -> ViewportId {
@@ -162,6 +178,8 @@ struct Shared {
     scene: Option<Scene>,
     flash: Option<(bool, Instant)>,
     goal: Option<(GoalView, Instant)>,
+    /// Images déjà dessinées depuis la création de la fenêtre
+    frames: u32,
 }
 
 impl Shared {
@@ -188,7 +206,8 @@ pub struct Overlay {
     open: bool,
     /// Fenêtre de l'overlay (HWND), 0 tant qu'elle n'est pas trouvée
     hwnd: isize,
-    placed: Option<((i32, i32, i32, i32), bool)>,
+    /// Zone, visibilité et jeu au premier plan lors du dernier placement
+    placed: Option<(Zone, bool, bool)>,
     last_record: Option<(String, i64, i64)>,
     last_scores: Option<[i64; 2]>,
 }
@@ -221,7 +240,12 @@ impl Overlay {
 
     /// La fenêtre de l'overlay est trouvée et calée sur la zone de jeu.
     pub fn is_placed(&self) -> bool {
-        self.placed.is_some_and(|(_, visible)| visible)
+        self.placed.is_some_and(|(_, visible, _)| visible)
+    }
+
+    /// La fenêtre attend d'être calée : il faut une nouvelle passe, même si rien d'autre ne change.
+    pub fn is_pending(&self) -> bool {
+        self.open && self.placed.is_none()
     }
 
     /// Événement du flux caster (`casterEvent`) : un but montre le bandeau avec le buteur, la passe et la vitesse.
@@ -320,10 +344,14 @@ impl Overlay {
             let ctx = ui.ctx().clone();
             let (scene, anim, more) = {
                 let mut sh = shared.lock().unwrap();
+                sh.frames = sh.frames.saturating_add(1);
                 let (anim, more) = sh.anim(Instant::now());
+                let more = more || sh.frames < READY_FRAMES;
                 (sh.scene.clone(), anim, more)
             };
-            let area = ctx.content_rect();
+            // toute la zone de jeu, bord laissé libre compris : le HUD reste aligné sur celui du jeu
+            let win = ctx.content_rect();
+            let area = Rect::from_min_size(win.min, win.size() + vec2(1.0, 1.0) * (GAP as f32 / ctx.pixels_per_point()));
             let painter = ctx.layer_painter(LayerId::background());
             if let Some(s) = &scene {
                 if let Some((c, scale)) = &s.caster {
@@ -337,25 +365,28 @@ impl Overlay {
                 ctx.request_repaint_after(Duration::from_millis(16));
             }
         });
-        self.place(ctx, input.game.rect, status.is_shown());
+        self.place(ctx, window_rect(input.game.rect), status.is_shown(), input.game.foreground);
         status
     }
 
-    /// Cale la fenêtre sur la zone de jeu (seulement quand la zone ou la visibilité change).
-    fn place(&mut self, ctx: &Context, rect: (i32, i32, i32, i32), visible: bool) {
+    /// Cale la fenêtre sur la zone de jeu (quand la zone, la visibilité ou le premier plan change, ou si Windows l'a
+    /// redimensionnée : écran d'une autre échelle).
+    fn place(&mut self, ctx: &Context, rect: Zone, visible: bool, foreground: bool) {
         if self.hwnd == 0 {
-            self.hwnd = find_overlay_window().unwrap_or(0);
+            // pas avant ses premières images : une fenêtre encore vide s'afficherait en noir par-dessus le jeu
+            let ready = self.shared.lock().unwrap().frames >= READY_FRAMES;
+            self.hwnd = if ready { find_overlay_window().unwrap_or(0) } else { 0 };
             if self.hwnd == 0 {
                 // fenêtre en cours de création : on réessaie bientôt
                 ctx.request_repaint_after(Duration::from_millis(100));
                 return;
             }
         }
-        if self.placed == Some((rect, visible)) {
+        if self.placed == Some((rect, visible, foreground)) && (!visible || outer_rect(self.hwnd) == Some(rect)) {
             return;
         }
         if place_window(self.hwnd, rect, visible) {
-            self.placed = Some((rect, visible));
+            self.placed = Some((rect, visible, foreground));
             ctx.request_repaint_of(viewport_id());
         } else {
             // fenêtre détruite entre-temps : on la recherchera
@@ -368,8 +399,8 @@ impl Overlay {
 /// Place la fenêtre de l'overlay sur la zone de jeu (pixels écran) et lui donne les styles Windows qui
 /// garantissent qu'elle ne vole pas le focus et laisse passer les clics. `visible` la montre ou la cache
 /// sans la détruire (passage rapide du jeu au bureau).
-pub fn place_overlay(rect: (i32, i32, i32, i32), visible: bool) -> bool {
-    find_overlay_window().is_some_and(|h| place_window(h, rect, visible))
+pub fn place_overlay(rect: Zone, visible: bool) -> bool {
+    find_overlay_window().is_some_and(|h| place_window(h, window_rect(rect), visible))
 }
 
 /// Fenêtre de l'overlay de ce processus (HWND), si elle existe.
@@ -385,7 +416,7 @@ pub fn find_overlay_window() -> Option<isize> {
 }
 
 #[cfg(windows)]
-fn place_window(hwnd: isize, rect: (i32, i32, i32, i32), visible: bool) -> bool {
+fn place_window(hwnd: isize, rect: Zone, visible: bool) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindow, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
@@ -403,12 +434,31 @@ fn place_window(hwnd: isize, rect: (i32, i32, i32, i32), visible: bool) -> bool 
         }
         let (x, y, w, h) = rect;
         let flags = SWP_NOACTIVATE | if visible { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE };
-        SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w.max(1), h.max(1), flags).is_ok()
+        let mut ok = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w.max(1), h.max(1), flags).is_ok();
+        // arrivée sur un écran d'une autre échelle : winit redimensionne la fenêtre pendant l'appel, on la recale
+        if visible && ok && outer_rect(hwnd.0 as isize) != Some(rect) {
+            ok = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w.max(1), h.max(1), flags).is_ok();
+        }
+        ok
     }
 }
 
+/// Rectangle de la fenêtre en pixels écran (sans bordure : c'est aussi sa zone de dessin).
+#[cfg(windows)]
+fn outer_rect(hwnd: isize) -> Option<Zone> {
+    use windows::Win32::Foundation::{HWND, RECT};
+    let mut r = RECT::default();
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowRect(HWND(hwnd as *mut _), &mut r).ok()? };
+    Some((r.left, r.top, r.right - r.left, r.bottom - r.top))
+}
+
 #[cfg(not(windows))]
-fn place_window(_hwnd: isize, _rect: (i32, i32, i32, i32), _visible: bool) -> bool {
+fn outer_rect(_hwnd: isize) -> Option<Zone> {
+    None
+}
+
+#[cfg(not(windows))]
+fn place_window(_hwnd: isize, _rect: Zone, _visible: bool) -> bool {
     false
 }
 
@@ -504,6 +554,13 @@ mod tests {
         }
         assert_eq!(IngameStatus::Hidden(HiddenReason::ExclusiveFullscreen).code(), "fullscreen");
         assert_eq!(IngameStatus::Shown.code(), "shown");
+    }
+
+    #[test]
+    fn ne_couvre_jamais_tout_l_ecran() {
+        assert_eq!(window_rect((0, 0, 1920, 1080)), (0, 0, 1919, 1079));
+        assert_eq!(window_rect((-2560, 40, 2560, 1440)), (-2560, 40, 2559, 1439));
+        assert_eq!(window_rect((5, 5, 0, 0)), (5, 5, 1, 1));
     }
 
     #[test]

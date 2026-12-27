@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **In-game overlay**: its window no longer covers the screen to the last pixel. Windows and some graphics drivers took it for a fullscreen game, which could turn it black or make it flicker instead of being transparent. It also appears without a black flash, keeps the right size on a second screen with another scale, shows up when RL-UI is in the notification area, and comes on as soon as you switch the game to borderless.
 - **Documents folder moved by OneDrive**: version 3 looked for the game's log and settings in `C:\Users\<you>\Documents` only. It now asks Windows where Documents really is, as version 2 did: your account, game mode and real MMR are read again on those PCs.
 - **Your data is safer**: when `data.json` cannot be saved (disk full, file held by an antivirus…), RL-UI keeps trying and says so, instead of silently dropping the change. A data file that cannot be read is set aside instead of being overwritten, and no longer replaces the backup copy.
 - **Diagnostic**: two new checks, *Overlay server* (tells you when the port was taken and the addresses in OBS no longer match) and *Your data*. If the overlay server cannot start, the app says so.

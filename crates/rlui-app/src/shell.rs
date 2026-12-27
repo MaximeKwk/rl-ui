@@ -22,6 +22,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// Le mode d'affichage peut changer dans le jeu sans que la taille de sa fenêtre change : relu à ce rythme.
+const MODE_EVERY: Duration = Duration::from_secs(3);
 
 /// Drapeaux partagés avec les autres fils (moteur, suivi du jeu, mise à jour).
 #[derive(Clone)]
@@ -64,8 +68,9 @@ pub struct Shell {
     hotkeys_applied: Option<Value>,
     lang: Value,
     autostart: Option<bool>,
-    /// Mode d'affichage du jeu, relu quand sa fenêtre apparaît ou change de taille
+    /// Mode d'affichage du jeu, relu quand sa fenêtre apparaît ou change de taille, puis toutes les 3 s
     mode: WindowMode,
+    mode_at: Option<Instant>,
     game: Option<(bool, (i32, i32, i32, i32))>,
     /// Ligne « plein écran exclusif » déjà écrite dans le journal (une fois par lancement du jeu)
     fs_logged: bool,
@@ -91,6 +96,7 @@ impl Shell {
             lang: Value::Null,
             autostart: None,
             mode: WindowMode::Unknown,
+            mode_at: None,
             game: None,
             fs_logged: false,
             hide_at_start: !visible,
@@ -211,12 +217,15 @@ impl Shell {
         let game = watch.get();
         if self.game != Some((game.found, game.rect)) {
             // le jeu démarre ou change de mode d'affichage (sa fenêtre change de taille) : on relit le fichier
-            if game.found {
-                self.mode = rl_config::window_mode(&self.documents);
-            } else {
+            if !game.found {
                 self.fs_logged = false;
             }
             self.game = Some((game.found, game.rect));
+            self.mode_at = None;
+        }
+        if game.found && self.mode_at.is_none_or(|t| t.elapsed() >= MODE_EVERY) {
+            self.mode = rl_config::window_mode(&self.documents);
+            self.mode_at = Some(Instant::now());
         }
         let settings = &self.app.dashboard()["settings"];
         let ig = &settings["ingame"];
@@ -224,6 +233,10 @@ impl Shell {
         let caster = (ig["enabled"] == Value::Bool(true) && ig["caster"] != Value::Bool(false) && game.found && spectating(self.app.public())).then(|| self.engine.with(|c| c.caster_state()));
         let input = IngameInput { state: self.app.public(), caster: caster.as_ref(), settings, game, mode: self.mode };
         let status = self.overlay.show(ctx, &input);
+        if status == IngameStatus::Hidden(HiddenReason::ExclusiveFullscreen) {
+            // l'overlay arrive dès le passage en « Sans bordure », sans relancer le jeu ni RL-UI
+            ctx.request_repaint_after(MODE_EVERY);
+        }
         *self.sig.ingame.lock().unwrap_or_else(PoisonError::into_inner) = status.code();
         if status == IngameStatus::Hidden(HiddenReason::ExclusiveFullscreen) && !self.fs_logged {
             self.fs_logged = true;
@@ -235,7 +248,13 @@ impl Shell {
     /// recalculé que pendant une passe complète : on la demande si quelque chose a changé et que l'overlay est activé.
     fn wake_hidden(&mut self, ctx: &egui::Context) {
         let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        if (self.visible && !minimized) || !self.sig.wake.swap(false, Ordering::AcqRel) {
+        if self.visible && !minimized {
+            return;
+        }
+        // overlay pas encore calé, ou jeu en plein écran exclusif : à revoir même si rien n'a changé
+        let fullscreen = self.overlay.status() == IngameStatus::Hidden(HiddenReason::ExclusiveFullscreen);
+        let again = self.overlay.is_pending() || (fullscreen && self.mode_at.is_none_or(|t| t.elapsed() >= MODE_EVERY));
+        if !self.sig.wake.swap(false, Ordering::AcqRel) && !again {
             return;
         }
         let has_watch = self.desk.as_ref().is_some_and(|d| d.watch.is_some());
