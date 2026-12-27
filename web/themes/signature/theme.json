@@ -1,13 +1,13 @@
 {
   "name": "Signature",
   "author": "Zoxam",
-  "version": "2.0.0",
-  "description": "The RL-UI look: rounded dark plate with the logo's cut corner, wide numerals.",
+  "version": "3.0.0",
+  "description": "The RL-UI look: dark translucent glass, bright rim, lime and violet glow.",
   "translations": {
     "fr": {
       "name": "Signature",
-      "description": "L'identité RL-UI : plaque sombre arrondie, coin coupé du logo, chiffres larges."
+      "description": "L'identité RL-UI : verre sombre translucide, reflet sur le bord, lueurs citron et violette."
     }
   },
-  "colors": { "win": "#8bd95a", "loss": "#f2685f", "ot": "#f0b03f" }
+  "colors": { "win": "#c6f24e", "loss": "#ff6f7d", "ot": "#ffb454" }
 }

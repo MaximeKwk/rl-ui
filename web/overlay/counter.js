@@ -136,9 +136,10 @@
     el.style.right = `${(GAUGE.right + x0) * k - dx}px`;
     el.style.bottom = `${(GAUGE.bottom - PANEL.bottom) * k - dy}px`;
     $('bSvg').setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H}`);
-    const r = 14;
+    const r = 26;
     // bord droit = arc concentrique à la jauge
-    $('bFill').setAttribute('d', `M ${r} 0 L ${W.toFixed(1)} 0 A ${R} ${R} 0 0 0 ${(cx - x1).toFixed(1)} ${H} L ${r} ${H} Q 0 ${H} 0 ${H - r} L 0 ${r} Q 0 0 ${r} 0 Z`);
+    const plate = `M ${r} 0 L ${W.toFixed(1)} 0 A ${R} ${R} 0 0 0 ${(cx - x1).toFixed(1)} ${H} L ${r} ${H} Q 0 ${H} 0 ${H - r} L 0 ${r} Q 0 0 ${r} 0 Z`;
+    for (const id of ['bFill', 'bGlow', 'bSheen', 'bEdge']) $(id).setAttribute('d', plate); // teinte, lueur, reflet, bord du verre
     $('bRim').setAttribute('d', `M ${W.toFixed(1)} 0 A ${R} ${R} 0 0 0 ${(cx - x1).toFixed(1)} ${H}`);
     // graduations le long de l'arc, comme sur la jauge du jeu
     const aTop = (Math.atan2(-PANEL.top, -x0) * 180) / Math.PI + 360;

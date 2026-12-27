@@ -7,6 +7,9 @@ use super::text::{self, n};
 use super::widgets::{self as w, card, card_head, muted, small};
 use super::{App, DropTarget, Page, page_head};
 use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use rlui_app::ingame::draw::{self, CounterPlace, Glow};
+use rlui_app::ingame::layout;
+use rlui_app::ingame::view::{Corner, CounterLayout, counter_view};
 use rlui_core::util::JsonExt;
 use serde_json::Value;
 
@@ -164,108 +167,85 @@ impl App {
     /// Aperçu natif simplifié sur fond de jeu (le rendu exact est celui du navigateur / d'OBS).
     fn preview_stage(&mut self, ui: &mut Ui, id: &str) {
         let p = pal();
-        let h = if id == "counter" { 120.0 } else { 96.0 };
+        let layout = CounterLayout::parse(match self.s_str("overlay.layout").as_str() {
+            "" => "horizontal",
+            l => l,
+        });
+        let h = match (id, layout) {
+            ("counter", CounterLayout::Vertical) => 230.0,
+            ("counter", CounterLayout::Boost) => 176.0,
+            ("counter", CounterLayout::Horizontal) => 120.0,
+            _ => 96.0,
+        };
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, CornerRadius::same(10), p.stage);
-        // quadrillage discret, comme une capture de jeu
-        let grid = Color32::from_rgba_premultiplied(255, 255, 255, 6);
-        let mut x = rect.left() + 24.0;
-        while x < rect.right() {
-            painter.vline(x, rect.y_range(), Stroke::new(1.0, grid));
-            x += 24.0;
-        }
+        // décor de match simplifié (tribunes, pelouse) : on juge la transparence du verre
+        let (stands, grass) = rect.split_top_bottom_at_fraction(0.6);
+        painter.rect_filled(stands, CornerRadius { nw: 16, ne: 16, sw: 0, se: 0 }, p.stage);
+        painter.rect_filled(grass, CornerRadius { nw: 0, ne: 0, sw: 16, se: 16 }, p.stage_grass);
         let s = &self.p["session"];
         let th = self.active_theme();
         let col = |k: &str, def: &str| {
             let from_theme = self.s_bool("overlay.themeColors").then(|| th["colors"][k].as_str().and_then(style::parse_hex)).flatten();
             from_theme.or_else(|| style::parse_hex(&self.s_str(&format!("overlay.{k}Color")))).or_else(|| style::parse_hex(def)).unwrap_or(Color32::WHITE)
         };
-        let (cw, cl, co) = (col("win", "#2ef2a0"), col("loss", "#ff4d6d"), col("ot", "#ffb020"));
+        let (cw, cl) = (col("win", "#c6f24e"), col("loss", "#ff6f7d"));
         let white = Color32::from_rgb(240, 244, 245);
-        let dim = Color32::from_rgb(150, 162, 166);
+        let dim = Color32::from_rgb(0xc6, 0xc3, 0xd2);
         let font = |sz: f32| egui::FontId::new(sz, family(DISPLAY_BOLD));
         match id {
+            // même dessin que l'overlay en jeu, avec les couleurs et l'ordre des statistiques de la source OBS
             "counter" => {
-                let lw = self.label(true);
-                let ll = self.label(false);
-                let wins = s["wins"].as_i64().unwrap_or(0);
-                let losses = s["losses"].as_i64().unwrap_or(0);
-                let mut parts: Vec<(String, Color32)> = vec![(format!("{wins} {lw}"), cw), (format!("{losses} {ll}"), cl)];
-                if self.s_bool("overlay.showWinrate") && s["played"].as_f64().unwrap_or(0.0) > 0.0 {
-                    parts.push((format!("{}%", rlui_core::util::js_num_str(s["winRate"].as_f64().unwrap_or(0.0))), white));
-                }
-                if self.s_bool("overlay.showStreak") {
-                    let st = s["streak"].as_i64().unwrap_or(0);
-                    if st != 0 {
-                        parts.push((format!("{}{st}", if st > 0 { "+" } else { "" }), if st > 0 { cw } else { cl }));
+                let Some(mut v) = counter_view(&self.p, &self.d["settings"]) else { return };
+                v.overtime = None;
+                if layout != CounterLayout::Boost {
+                    // (la disposition « Boost » garde les couleurs réglées par l'utilisateur, pas celles du thème)
+                    (v.win_color, v.loss_color) = (cw, cl);
+                    if v.stats.first().is_some_and(|s| s.label == "MMR") {
+                        v.stats.rotate_left(1);
+                    }
+                    if self.s_bool("overlay.showStreak") && self.s_bool("overlay.showWinrate") {
+                        v.stats.swap(0, 1);
                     }
                 }
-                if self.s_bool("overlay.showOt") {
-                    parts.push((format!("OT {}-{}", s["otWins"].as_i64().unwrap_or(0), s["otLosses"].as_i64().unwrap_or(0)), co));
-                }
-                if self.s_bool("overlay.showMmr")
-                    && let Some(d) = s["mmr"]["primary"]["delta"].as_f64()
-                {
-                    let d = d.round() as i64;
-                    parts.push((format!("{}{d} MMR", if d > 0 { "+" } else { "" }), dim));
-                }
-                let layout = self.s_str("overlay.layout");
+                let size = layout::counter_size(layout, v.stats.len());
                 let scale = (self.s_f64("overlay.scale", 1.0) as f32).clamp(0.5, 2.0);
-                let sz = 17.0 * scale.min(1.3);
-                let galleys: Vec<_> = parts.iter().map(|(t, c)| painter.layout_no_wrap(t.clone(), font(sz), *c)).collect();
-                let plate = Color32::from_rgba_premultiplied(10, 14, 17, 225);
-                if layout == "vertical" {
-                    let total_h: f32 = galleys.iter().map(|g| g.size().y + 2.0).sum::<f32>().min(h - 12.0);
-                    let wmax = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + 24.0;
-                    let r = Rect::from_center_size(rect.center(), vec2(wmax, total_h + 12.0));
-                    painter.rect_filled(r, CornerRadius::same(8), plate);
-                    let mut y = r.top() + 6.0;
-                    for g in galleys {
-                        let gh = g.size().y;
-                        if y + gh > r.bottom() {
-                            break;
-                        }
-                        painter.galley(pos2(r.center().x - g.size().x / 2.0, y), g, white);
-                        y += gh + 2.0;
-                    }
+                let k = if layout == CounterLayout::Boost { 0.62 } else { (0.8 * scale).min((rect.width() - 24.0) / size.x).min((h - 16.0) / size.y) };
+                let screen = vec2(layout::REF_W, layout::REF_H) * k;
+                let area = if layout == CounterLayout::Boost {
+                    Rect::from_min_size(rect.max - screen, screen)
                 } else {
-                    let total_w: f32 = galleys.iter().map(|g| g.size().x).sum::<f32>() + 22.0 * (galleys.len().saturating_sub(1)) as f32;
-                    let gh = galleys.first().map_or(20.0, |g| g.size().y);
-                    let center = if layout == "boost" { pos2(rect.right() - total_w / 2.0 - 110.0, rect.bottom() - 30.0) } else { rect.center() };
-                    let r = Rect::from_center_size(center, vec2(total_w + 32.0, gh + 18.0));
-                    painter.rect_filled(r, CornerRadius::same(10), plate);
-                    let mut x = r.left() + 16.0;
-                    for g in galleys {
-                        let gw = g.size().x;
-                        painter.galley(pos2(x, r.center().y - gh / 2.0), g, white);
-                        x += gw + 22.0;
-                    }
-                    if layout == "boost" {
-                        // jauge de boost du jeu, à droite
-                        let c = pos2(rect.right() - 52.0, rect.bottom() - 40.0);
-                        painter.circle_stroke(c, 30.0, Stroke::new(6.0, Color32::from_rgba_premultiplied(60, 70, 74, 255)));
-                        painter.text(c, egui::Align2::CENTER_CENTER, "100", font(15.0), white);
-                    }
+                    Rect::from_min_size(rect.center() - (size / 2.0 + vec2(layout::MARGIN, layout::MARGIN)) * k, screen)
+                };
+                let place = CounterPlace { layout, corner: Corner::TopLeft, scale: 1.0, boost_offset: egui::Vec2::ZERO, guide: false };
+                if layout == CounterLayout::Boost {
+                    // jauge de boost du jeu, à droite
+                    let c = pos2(area.right() - layout::GAUGE_RIGHT * k, area.bottom() - layout::GAUGE_BOTTOM * k);
+                    painter.circle_stroke(c, 100.0 * k, Stroke::new(12.0 * k, Color32::from_rgb(60, 70, 74)));
+                    painter.text(c, egui::Align2::CENTER_CENTER, "100", font(24.0), white);
                 }
+                draw::counter(&painter, area, &v, &place, &draw::Anim::default());
             }
             "alerts" => {
-                let r = Rect::from_center_size(rect.center(), vec2(260.0, 52.0));
-                painter.rect_filled(r, CornerRadius::same(10), Color32::from_rgba_premultiplied(10, 14, 17, 230));
-                painter.rect_filled(Rect::from_min_size(r.min, vec2(5.0, r.height())), CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, cw);
-                painter.text(r.center(), egui::Align2::CENTER_CENTER, tx!("alert.win"), font(19.0), cw);
+                let r = Rect::from_center_size(rect.center(), vec2(270.0, 64.0));
+                draw::glass(&painter, r, 24.0, Glow::Left(cw), 1.0, 1.0);
+                painter.rect_filled(Rect::from_min_size(r.min + vec2(18.0, 17.0), vec2(5.0, 30.0)), 2.5, cw);
+                painter.text(r.left_center() + vec2(38.0, 0.0), egui::Align2::LEFT_CENTER, tx!("alert.win"), font(25.0), cw);
             }
             "history" => {
                 let list = self.d["sessionMatches"].as_array().cloned().unwrap_or_default();
                 let n = list.len().min(10);
-                let size = 30.0;
+                let size = 28.0;
                 let total = n as f32 * (size + 6.0) - 6.0;
+                if n > 0 {
+                    draw::glass(&painter, Rect::from_center_size(rect.center(), vec2(total + 24.0, size + 18.0)), 23.0, Glow::Brand, 1.0, 1.0);
+                }
                 let mut x = rect.center().x - total / 2.0;
                 for m in list.iter().take(n).rev() {
                     let win = m.str_at("result") == "W";
-                    let r = Rect::from_min_size(pos2(x, rect.center().y - size / 2.0), vec2(size, size));
-                    painter.rect_filled(r, CornerRadius::same(6), if win { cw } else { cl });
-                    painter.text(r.center(), egui::Align2::CENTER_CENTER, self.label(win), font(13.0), Color32::from_rgb(10, 14, 17));
+                    let c = pos2(x + size / 2.0, rect.center().y);
+                    painter.circle_filled(c, size / 2.0, if win { cw } else { cl });
+                    painter.text(c, egui::Align2::CENTER_CENTER, self.label(win), font(12.5), Color32::from_rgb(0x15, 0x18, 0x0a));
                     x += size + 6.0;
                 }
                 if n == 0 {
@@ -273,13 +253,13 @@ impl App {
                 }
             }
             _ => {
-                let r = Rect::from_center_size(rect.center(), vec2(300.0, 70.0));
-                painter.rect_filled(r, CornerRadius::same(10), Color32::from_rgba_premultiplied(10, 14, 17, 230));
+                let r = Rect::from_center_size(rect.center(), vec2(300.0, 76.0));
+                draw::glass(&painter, r, 24.0, Glow::Brand, 1.0, 1.0);
                 let wins = s["wins"].as_i64().unwrap_or(0);
                 let losses = s["losses"].as_i64().unwrap_or(0);
-                painter.text(r.center() - vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, tx!("h.sess.title").to_uppercase(), egui::FontId::new(11.0, family(SEMI)), dim);
-                painter.text(r.center() + vec2(-40.0, 12.0), egui::Align2::CENTER_CENTER, format!("{wins} {}", self.label(true)), font(20.0), cw);
-                painter.text(r.center() + vec2(40.0, 12.0), egui::Align2::CENTER_CENTER, format!("{losses} {}", self.label(false)), font(20.0), cl);
+                painter.text(r.center() - vec2(0.0, 18.0), egui::Align2::CENTER_CENTER, tx!("h.sess.title"), egui::FontId::new(12.0, family(SEMI)), dim);
+                painter.text(r.center() + vec2(-40.0, 11.0), egui::Align2::CENTER_CENTER, format!("{wins} {}", self.label(true)), font(24.0), cw);
+                painter.text(r.center() + vec2(40.0, 11.0), egui::Align2::CENTER_CENTER, format!("{losses} {}", self.label(false)), font(24.0), cl);
             }
         }
         if resp.on_hover_text(n("browser")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -849,7 +829,7 @@ fn alert_button(ui: &mut Ui, ty: &str) -> egui::Response {
 /// Pastilles des couleurs d'un thème.
 fn swatches(ui: &mut Ui, colors: &Value) {
     let (rect, _) = ui.allocate_exact_size(vec2(54.0, 18.0), Sense::hover());
-    for (i, (k, def)) in [("win", "#2ef2a0"), ("loss", "#ff4d6d"), ("ot", "#ffb020")].iter().enumerate() {
+    for (i, (k, def)) in [("win", "#c6f24e"), ("loss", "#ff6f7d"), ("ot", "#ffb454")].iter().enumerate() {
         let c = colors[*k].as_str().and_then(style::parse_hex).or_else(|| style::parse_hex(def)).unwrap_or(Color32::GRAY);
         ui.painter().circle_filled(pos2(rect.left() + 9.0 + i as f32 * 18.0, rect.center().y), 7.0, c);
     }

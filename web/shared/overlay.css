@@ -1,9 +1,9 @@
 @import url('/static/shared/fonts.css');
 
 :root {
-  --win: #2ef2a0;
-  --loss: #ff4d6d;
-  --ot: #ffb020;
+  --win: #c6f24e;
+  --loss: #ff6f7d;
+  --ot: #ffb454;
   --s: 1;
   --ink: #f4f7fb;
   --glass: rgba(9, 13, 23, 0.78);

@@ -205,12 +205,21 @@
 
       /* ---------- Disposition BOOST : collée à gauche de la jauge de boost du jeu ---------- */
       body.layout-boost { display: block; padding: 0; width: 100vw; height: 100vh; }
-      .boost { isolation: isolate; }
+      .boost {
+        isolation: isolate;
+        font-family: 'Onest', 'Barlow Condensed', sans-serif;
+        /* verre sombre, comme le thème Signature */
+        --plate: rgba(15, 12, 25, 0.77);
+        --plate-line: rgba(255, 255, 255, 0.14);
+      }
       .boost, .bguide { position: absolute; --k: 1; --acc: #cfd8e3; --acc-glow: rgba(207, 216, 227, 0.45); }
       .boost { opacity: 0; transition: opacity 0.5s; }
       .boost.ready { opacity: 1; }
       .boost > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
       .bfill { fill: var(--plate); stroke: none; }
+      .bglow { fill: url(#bgViolet); }
+      .bsheen { fill: url(#bgSheen); }
+      .bedge { fill: none; stroke: url(#bgRim); stroke-width: 1.5; }
       .brim { fill: none; stroke: var(--acc); stroke-width: 3; stroke-linecap: butt; transition: stroke 0.6s; }
       .bticks line { stroke: var(--acc); stroke-width: 2.2; stroke-linecap: round; opacity: 0.85; transition: stroke 0.6s; }
       .bcol {
@@ -223,36 +232,50 @@
         align-items: center;
         justify-content: center;
       }
-      .brow { display: flex; align-items: baseline; gap: calc(5px * var(--k)); line-height: 1; }
-      .brow .num { font-size: calc(58px * var(--k)); font-weight: 800; }
-      .brow .blbl { font-size: calc(20px * var(--k)); font-weight: 700; opacity: 0.7; }
+      .brow { display: flex; align-items: center; gap: calc(7px * var(--k)); line-height: 1; }
+      .brow .num { font-size: calc(50px * var(--k)); font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+      /* la lettre (V / D) : une pastille pleine */
+      .brow .blbl {
+        display: grid;
+        place-items: center;
+        min-width: calc(24px * var(--k));
+        height: calc(24px * var(--k));
+        padding: 0 calc(6px * var(--k));
+        border-radius: 999px;
+        color: #15180a;
+        font-size: calc(14px * var(--k));
+        font-weight: 700;
+      }
+      .brow.win .blbl { background: var(--win); }
+      .brow.loss .blbl { background: var(--loss); }
       .brow.win { color: var(--win); }
       .brow.loss { color: var(--loss); }
-      .bsep { width: calc(46px * var(--k)); height: 1px; margin: calc(4px * var(--k)) 0 calc(6px * var(--k)); background: var(--plate-line); }
+      .bsep { width: calc(46px * var(--k)); height: 1px; margin: calc(3px * var(--k)) 0 calc(4px * var(--k)); background: var(--plate-line); }
       .bstats { display: flex; gap: calc(14px * var(--k)); margin-top: calc(9px * var(--k)); }
       .bst { display: flex; flex-direction: column; align-items: center; }
-      .bst b { font-size: calc(27px * var(--k)); font-weight: 800; line-height: 1; white-space: nowrap; }
-      .bst i { font-style: normal; font-size: calc(13px * var(--k)); font-weight: 600; opacity: 0.55; margin-top: calc(3px * var(--k)); }
+      .bst b { font-size: calc(21px * var(--k)); font-weight: 600; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+      .bst i { font-style: normal; font-size: calc(12px * var(--k)); font-weight: 500; opacity: 0.74; margin-top: calc(3px * var(--k)); }
       .bst b.up { color: var(--win); }
       .bst b.down { color: var(--loss); }
-      .bst b.hot { color: #ffcf5a; }
-      .bst b.cold { color: #8fd3ff; }
+      .bst b.hot { color: #c3adff; }
+      .bst b.cold { color: #9cc4ff; }
       .bst .ico { width: 0.8em; height: 0.8em; }
       .boost.flash-win .brow.win .num { animation: pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
       .boost.flash-loss .brow.loss .num { animation: shake 0.55s; }
       .botbadge {
         position: absolute;
-        top: calc(-32px * var(--k));
+        top: calc(-34px * var(--k));
         transform: translateX(-50%) scaleY(0);
         transform-origin: 50% 100%;
         display: flex;
         gap: calc(6px * var(--k));
         align-items: center;
-        padding: calc(3px * var(--k)) calc(10px * var(--k));
+        padding: calc(4px * var(--k)) calc(12px * var(--k));
+        border-radius: 999px;
         background: var(--ot);
         color: #1b1000;
-        font-weight: 800;
-        font-size: calc(17px * var(--k));
+        font-weight: 700;
+        font-size: calc(14px * var(--k));
         white-space: nowrap;
         opacity: 0;
         transition: transform 0.3s ease-out, opacity 0.2s;
@@ -303,7 +326,25 @@
     <div id="bGuide" class="bguide hidden"><svg id="bGuideSvg"></svg></div>
     <div id="boost" class="boost hidden">
       <div class="deco"></div>
-      <svg id="bSvg"><path id="bFill" class="bfill" /><path id="bRim" class="brim" /><g id="bTicks" class="bticks"></g></svg>
+      <svg id="bSvg">
+        <defs>
+          <linearGradient id="bgSheen" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity="0.17" />
+            <stop offset="0.46" stop-color="#fff" stop-opacity="0.04" />
+            <stop offset="1" stop-color="#fff" stop-opacity="0.07" />
+          </linearGradient>
+          <radialGradient id="bgViolet" cx="0" cy="1" r="0.95">
+            <stop offset="0" stop-color="#7d4dff" stop-opacity="0.38" />
+            <stop offset="1" stop-color="#7d4dff" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="bgRim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity="0.75" />
+            <stop offset="0.35" stop-color="#fff" stop-opacity="0.16" />
+            <stop offset="1" stop-color="#fff" stop-opacity="0.3" />
+          </linearGradient>
+        </defs>
+        <path id="bFill" class="bfill" /><path id="bGlow" class="bglow" /><path id="bSheen" class="bsheen" /><path id="bEdge" class="bedge" /><path id="bRim" class="brim" /><g id="bTicks" class="bticks"></g>
+      </svg>
       <div class="bcol" id="bCol">
         <div class="brow win"><div class="num" id="bWins"></div><span class="blbl" id="bLw">W</span></div>
         <div class="bsep"></div>

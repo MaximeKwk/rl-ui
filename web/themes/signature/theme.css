@@ -1,9 +1,12 @@
 /* =====================================================================
-   Signature — l'identité RL-UI (thème par défaut)
-   Plaque sombre arrondie, coin supérieur droit coupé (celui du logo),
-   chiffres en Unbounded, texte en Onest.
-   Le compteur « Boost » et le mode caster gardent leur habillage : rien
-   ici ne les vise, et les variables ne sont jamais posées sur :root.
+   Signature — l'identité RL-UI (thème par défaut), en « liquid glass »
+   Verre sombre translucide, reflet sur le bord, lueurs citron et violette,
+   chiffres et textes en Onest, cases arrondies posées dans le verre.
+   Le jeu passe derrière l'overlay sans être flouté (OBS ne donne pas l'image
+   du jeu à la page) : le verre est donc assez teinté pour rester lisible.
+   Le compteur « Boost » et le mode caster ont leur propre habillage, dans le
+   même style : rien ici ne les vise, et les variables ne sont jamais posées
+   sur :root.
    ===================================================================== */
 
 /* ---- variables, limitées aux éléments redessinés */
@@ -11,135 +14,245 @@
 .ov-alerts .al,
 .ov-history .bar,
 .ov-summary .card {
-  --plate: rgba(10, 15, 17, 0.94);
-  --plate-line: rgba(255, 255, 255, 0.11);
-  --violet: #a996ff;
-  --num: 'Unbounded', 'Barlow Condensed', sans-serif;
+  --plate: rgba(15, 12, 25, 0.77);
+  --plate-line: rgba(255, 255, 255, 0.14);
+  --tile: rgba(255, 255, 255, 0.09);
+  --on: #15180a; /* texte posé sur une couleur vive */
+  --lime: rgba(198, 242, 78, 0.2);
+  --violet-glow: rgba(125, 77, 255, 0.38);
+  --violet: #c3adff;
+  --sheen:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.07));
+  /* le reflet du bord : vif en haut à gauche, éteint au milieu, rallumé en bas à droite */
+  --rim: linear-gradient(135deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.16) 30%, rgba(255, 255, 255, 0.12) 68%, rgba(255, 255, 255, 0.5));
+  --glass-fill:
+    var(--sheen),
+    radial-gradient(90% 150% at 0% 0%, var(--lime), transparent 60%),
+    radial-gradient(90% 170% at 100% 100%, var(--violet-glow), transparent 62%),
+    var(--plate);
   font-family: 'Onest', 'Barlow Condensed', sans-serif;
 }
-/* les polices se chargent dès l'ouverture de la page, pas à la première alerte */
-body::after { content: '0'; position: absolute; opacity: 0; pointer-events: none; font: 700 1px 'Unbounded'; }
+/* la police se charge dès l'ouverture de la page, pas à la première alerte */
+body::after { content: '0'; position: absolute; opacity: 0; pointer-events: none; font: 600 1px 'Onest'; }
+
+/* le bord en verre : un dégradé dont seul le contour est gardé */
+.ov-counter .theme-arena::before,
+.ov-alerts .al > .art,
+.ov-history .bar::before,
+.ov-summary .card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: auto;
+  z-index: -1;
+  transform: none;
+  pointer-events: none;
+  border-radius: var(--r);
+  padding: max(1px, calc(1.5px * var(--s)));
+  background: var(--rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
 
 /* ====================================================== 1. COMPTEUR */
-.ov-counter .w { --cut: calc(22px * var(--s)); }
+.ov-counter .w { --r: calc(30px * var(--s)); }
 
-/* style « Arena » : la plaque */
-.ov-counter .theme-arena { padding-right: calc(16px * var(--s)); }
+/* style « Arena » : une capsule de verre, une case par statistique */
+.ov-counter .theme-arena { padding-right: calc(10px * var(--s)); }
 .ov-counter .theme-arena::after {
-  border-radius: calc(16px * var(--s));
-  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  border-radius: var(--r);
+  clip-path: none;
+  background: var(--glass-fill);
 }
-.ov-counter .theme-arena::before { display: none; }
-.ov-counter .theme-arena .rec { padding: 0 calc(20px * var(--s)) 0 calc(24px * var(--s)); }
-.ov-counter .theme-arena .num { font-family: var(--num); font-size: calc(46px * var(--s)); font-weight: 700; }
-.ov-counter .theme-arena .lbl { font-size: calc(17px * var(--s)); font-weight: 700; opacity: 0.75; }
-.ov-counter .theme-arena .dash { margin: 0 calc(16px * var(--s)); }
-.ov-counter .theme-arena .stats { border-left-width: 1px; }
-.ov-counter .theme-arena .st { min-width: calc(92px * var(--s)); padding: 0 calc(16px * var(--s)); }
-.ov-counter .w .st b { font-family: var(--num); font-size: calc(23px * var(--s)); font-weight: 700; }
-.ov-counter .w .st i { font-size: calc(13px * var(--s)); font-weight: 500; letter-spacing: 0; opacity: 0.62; margin-top: calc(5px * var(--s)); }
+.ov-counter .theme-arena .rec { padding: 0 calc(20px * var(--s)) 0 calc(26px * var(--s)); gap: calc(22px * var(--s)); }
+.ov-counter .theme-arena .dash { display: none; }
+.ov-counter .w .cell { align-items: center; gap: calc(9px * var(--s)); }
+.ov-counter .w .num { font-size: calc(52px * var(--s)); font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+/* la lettre (V / D) : une pastille pleine */
+.ov-counter .w .lbl {
+  display: grid;
+  place-items: center;
+  min-width: calc(27px * var(--s));
+  height: calc(27px * var(--s));
+  padding: 0 calc(7px * var(--s));
+  border-radius: 999px;
+  color: var(--on);
+  font-size: calc(15px * var(--s));
+  font-weight: 700;
+  opacity: 1;
+}
+.ov-counter .w .win .lbl { background: var(--win); }
+.ov-counter .w .loss .lbl { background: var(--loss); }
+.ov-counter .theme-arena .stats { border: 0; margin: calc(10px * var(--s)) 0; gap: calc(6px * var(--s)); }
+.ov-counter .theme-arena .st {
+  min-width: calc(94px * var(--s));
+  padding: 0 calc(15px * var(--s));
+  border: 0;
+  border-radius: calc(20px * var(--s));
+  background: var(--tile);
+}
+.ov-counter .w .st b { font-size: calc(26px * var(--s)); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ov-counter .w .st i { font-size: calc(13px * var(--s)); font-weight: 500; letter-spacing: 0; opacity: 0.74; margin-top: calc(4px * var(--s)); }
+.ov-counter .w .st small { font-weight: 600; }
 .ov-counter .w .streak.hot b { color: var(--violet); }
-.ov-counter .w .streak.cold b { color: #8fbcff; }
-.ov-counter .w .cell::before { border-radius: calc(8px * var(--s)); }
+.ov-counter .w .streak.cold b { color: #9cc4ff; }
+.ov-counter .w .cell::before { border-radius: calc(18px * var(--s)); }
 
-/* mode de jeu et badge overtime : des onglets arrondis posés sur la plaque */
+/* mode de jeu et badge overtime : des pastilles au-dessus du verre */
 .ov-counter .w .tag {
-  left: calc(16px * var(--s));
-  padding: calc(4px * var(--s)) calc(12px * var(--s)) calc(3px * var(--s));
-  border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0;
+  left: calc(20px * var(--s));
+  top: calc(-34px * var(--s));
+  padding: calc(4px * var(--s)) calc(13px * var(--s));
+  border-radius: 999px;
+  background: var(--sheen), var(--plate);
+  box-shadow: inset 0 0 0 max(1px, calc(1px * var(--s))) rgba(255, 255, 255, 0.2);
   font-size: calc(14px * var(--s));
   font-weight: 600;
 }
+.ov-counter .w .tag .dot { border-radius: 50%; }
 .ov-counter .w .otbadge {
-  right: calc(36px * var(--s));
-  top: calc(-28px * var(--s));
-  padding: calc(5px * var(--s)) calc(12px * var(--s)) calc(4px * var(--s));
-  border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0;
+  right: calc(20px * var(--s));
+  top: calc(-36px * var(--s));
+  padding: calc(5px * var(--s)) calc(14px * var(--s));
+  border-radius: 999px;
   clip-path: none;
-  font-family: var(--num);
-  font-size: calc(13px * var(--s));
+  font-size: calc(15px * var(--s));
   font-weight: 700;
   letter-spacing: 0;
 }
+.ov-counter .w .otbadge .clk { font-weight: 700; min-width: 2.9em; }
 
 /* disposition verticale */
-.ov-counter .theme-arena.vertical { width: calc(168px * var(--s)); padding: calc(12px * var(--s)) 0 calc(6px * var(--s)); }
-.ov-counter .theme-arena.vertical .rec { padding: calc(4px * var(--s)) 0 calc(10px * var(--s)); }
-.ov-counter .theme-arena.vertical .stats { border-top-width: 1px; }
-.ov-counter .theme-arena.vertical .st { min-width: 0; padding: calc(11px * var(--s)) 0; }
-.ov-counter .theme-arena.vertical .dash { margin: calc(8px * var(--s)) auto calc(10px * var(--s)); }
-.ov-counter .w.vertical .otbadge { right: auto; border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0; }
+.ov-counter .theme-arena.vertical { width: calc(172px * var(--s)); padding: calc(14px * var(--s)) calc(10px * var(--s)) calc(10px * var(--s)); }
+.ov-counter .theme-arena.vertical .rec { padding: 0 0 calc(12px * var(--s)); gap: calc(4px * var(--s)); }
+.ov-counter .theme-arena.vertical .stats { border: 0; margin: 0; }
+.ov-counter .theme-arena.vertical .st { min-width: 0; padding: calc(10px * var(--s)) 0; }
+.ov-counter .w.vertical .otbadge { right: auto; border-radius: 999px; }
+.ov-counter .w.vertical .tag { left: 50%; top: calc(-34px * var(--s)); }
 
-/* styles « Broadcast » et « Minimal » : mêmes chiffres, leur forme reste la leur */
-.ov-counter .theme-broadcast .num { font-family: var(--num); font-size: calc(40px * var(--s)); font-weight: 700; }
-.ov-counter .theme-broadcast .lbl { font-size: calc(17px * var(--s)); }
-.ov-counter .theme-minimal .num { font-family: var(--num); font-size: calc(54px * var(--s)); font-weight: 700; font-style: normal; }
-.ov-counter .theme-minimal .lbl { font-size: calc(22px * var(--s)); font-weight: 700; font-style: normal; }
+/* style « Broadcast » : des blocs séparés, pleins pour le bilan, en verre pour les chiffres */
+.ov-counter .theme-broadcast { gap: calc(7px * var(--s)); filter: none; }
+.ov-counter .theme-broadcast .rec, .ov-counter .theme-broadcast .stats { gap: calc(7px * var(--s)); }
+.ov-counter .theme-broadcast .cell, .ov-counter .theme-broadcast .st { transform: none; clip-path: none; border-radius: calc(24px * var(--s)); }
+.ov-counter .theme-broadcast .cell > *, .ov-counter .theme-broadcast .st > * { transform: none; }
+.ov-counter .theme-broadcast .cell.win, .ov-counter .theme-broadcast .cell.loss { color: var(--on); box-shadow: inset 0 calc(1.5px * var(--s)) 0 rgba(255, 255, 255, 0.55); }
+.ov-counter .theme-broadcast .num { font-size: calc(48px * var(--s)); }
+.ov-counter .theme-broadcast .cell.win .lbl { background: var(--on); color: var(--win); }
+.ov-counter .theme-broadcast .cell.loss .lbl { background: var(--on); color: var(--loss); }
+.ov-counter .theme-broadcast .st { background: var(--sheen), var(--plate); box-shadow: inset 0 0 0 max(1px, calc(1px * var(--s))) rgba(255, 255, 255, 0.2); }
+.ov-counter .theme-broadcast.vertical .cell, .ov-counter .theme-broadcast.vertical .st { padding: calc(10px * var(--s)); }
+
+/* style « Minimal » : pas de verre, les chiffres seuls */
+.ov-counter .theme-minimal .num { font-size: calc(64px * var(--s)); font-style: normal; font-weight: 700; }
+.ov-counter .theme-minimal .lbl { font-style: normal; text-shadow: none; }
+.ov-counter .theme-minimal .st b { font-size: calc(29px * var(--s)); }
 
 /* ====================================================== 2. ALERTES */
 .ov-alerts .al {
-  --cut2: calc(40px * var(--s));
-  padding: calc(30px * var(--s)) calc(72px * var(--s)) calc(30px * var(--s)) calc(66px * var(--s));
+  --r: calc(52px * var(--s));
+  /* la lueur prend la couleur de l'alerte */
+  --lime: color-mix(in srgb, var(--bar) 34%, transparent);
+  padding: calc(38px * var(--s)) calc(64px * var(--s)) calc(38px * var(--s)) calc(84px * var(--s));
 }
 .ov-alerts .al::after {
-  border-radius: calc(28px * var(--s));
-  clip-path: polygon(0 0, calc(100% - var(--cut2)) 0, 100% var(--cut2), 100% 100%, 0 100%);
+  border-radius: var(--r);
+  clip-path: inset(0 round var(--r));
+  background: var(--glass-fill);
   animation-name: sig-open;
 }
-/* la barre de couleur devient un trait arrondi, à l'intérieur de la plaque */
+.ov-alerts .al > .art { clip-path: inset(0 round var(--r)); animation: sig-open 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* la barre de couleur : un tube lumineux à l'intérieur du verre */
 .ov-alerts .al::before {
-  left: calc(28px * var(--s));
-  top: calc(34px * var(--s));
-  bottom: calc(34px * var(--s));
-  width: calc(8px * var(--s));
+  left: calc(38px * var(--s));
+  top: calc(44px * var(--s));
+  bottom: calc(44px * var(--s));
+  width: calc(10px * var(--s));
   border-radius: 999px;
+  box-shadow: 0 0 calc(26px * var(--s)) color-mix(in srgb, var(--bar) 70%, transparent);
 }
-@keyframes sig-open {
-  from { clip-path: polygon(0 0, 0 0, 0 var(--cut2), 0 100%, 0 100%); }
-}
+@keyframes sig-open { from { clip-path: inset(0 100% 0 0 round var(--r)); } }
 .ov-alerts .al.out::after { animation-name: sig-close; }
-@keyframes sig-close {
-  to { clip-path: polygon(100% 0, 100% 0, 100% var(--cut2), 100% 100%, 100% 100%); }
+.ov-alerts .al.out > .art { animation: sig-close 0.4s ease-in forwards; }
+@keyframes sig-close { to { clip-path: inset(0 0 0 100% round var(--r)); } }
+.ov-alerts .kicker { font-size: calc(25px * var(--s)); font-weight: 500; color: rgba(255, 255, 255, 0.78); margin-bottom: 0; }
+/* Onest est plus large que la police d'origine : le titre est réduit d'autant */
+.ov-alerts .tx { font-weight: 700; font-size: calc(var(--fs, 200px) * 0.68 * var(--s)); line-height: 1.16; letter-spacing: -0.035em; }
+.ov-alerts .subs { gap: calc(10px * var(--s)); margin-top: calc(14px * var(--s)); padding-top: 0; border-top: 0; }
+.ov-alerts .chip, .ov-alerts .chip:first-child {
+  height: calc(56px * var(--s));
+  padding: 0 calc(24px * var(--s));
+  border: 0;
+  border-radius: 999px;
+  background: var(--tile);
+  box-shadow: inset 0 0 0 max(1px, calc(1px * var(--s))) rgba(255, 255, 255, 0.12);
+  font-size: calc(26px * var(--s));
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.ov-alerts .kicker { font-size: calc(23px * var(--s)); font-weight: 600; margin-bottom: calc(8px * var(--s)); }
-/* Unbounded est bien plus large que la police d'origine : le titre est réduit d'autant */
-.ov-alerts .tx { font-family: var(--num); font-weight: 700; font-size: calc(var(--fs, 200px) * 0.6 * var(--s)); line-height: 1; letter-spacing: -0.01em; }
-.ov-alerts .subs { margin-top: calc(20px * var(--s)); }
-.ov-alerts .chip { font-size: calc(27px * var(--s)); font-weight: 600; padding: 0 calc(24px * var(--s)); }
-.ov-alerts .chip.score { font-family: var(--num); font-size: calc(28px * var(--s)); font-weight: 700; }
-.ov-alerts .chip.mmr { font-weight: 700; }
+.ov-alerts .chip.score { font-size: calc(32px * var(--s)); font-weight: 600; }
+.ov-alerts .chip.score b { font-weight: 700; }
+.ov-alerts .chip.hl { background: var(--ot); box-shadow: none; color: var(--on); }
+.ov-alerts .chip.mmr { color: var(--on); box-shadow: none; }
+.ov-alerts .chip.mmr.up { background: var(--win); }
+.ov-alerts .chip.mmr.down { background: var(--loss); }
 
 /* ====================================================== 3. DERNIÈRES PARTIES */
 .ov-history .bar {
-  --cut: calc(16px * var(--s));
-  gap: calc(6px * var(--s));
-  padding: calc(11px * var(--s)) calc(24px * var(--s)) calc(11px * var(--s)) calc(18px * var(--s));
-  border-radius: calc(14px * var(--s));
-  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  --r: 999px;
+  gap: calc(8px * var(--s));
+  padding: calc(11px * var(--s)) calc(16px * var(--s)) calc(11px * var(--s)) calc(24px * var(--s));
+  border-radius: var(--r);
+  clip-path: none;
+  background: var(--glass-fill);
 }
-.ov-history .ttl { font-size: calc(15px * var(--s)); font-weight: 600; opacity: 0.65; }
+.ov-history.bare .bar { background: none; padding: calc(4px * var(--s)); }
+.ov-history.bare .bar::before { display: none; }
+.ov-history .ttl { font-size: calc(16px * var(--s)); font-weight: 500; opacity: 0.8; margin-right: calc(8px * var(--s)); }
 .ov-history .pill, .ov-summary .pill {
-  border-radius: calc(8px * var(--s));
-  font-size: calc(19px * var(--s));
-  font-weight: 800;
-  color: #0f2406;
+  width: auto;
+  min-width: calc(38px * var(--s));
+  height: calc(38px * var(--s));
+  padding: 0 calc(8px * var(--s));
+  border-radius: 999px;
+  box-shadow: inset 0 calc(1.5px * var(--s)) 0 rgba(255, 255, 255, 0.5);
+  font-size: calc(17px * var(--s));
+  font-weight: 700;
+  color: var(--on);
 }
-.ov-history .pill.l, .ov-summary .pill.l { color: #2a0b09; }
-.ov-history .empty { font-size: calc(18px * var(--s)); font-weight: 600; }
+/* overtime : un anneau autour de la pastille */
+.ov-history .pill.ot, .ov-summary .pill.ot { box-shadow: 0 0 0 calc(2px * var(--s)) rgba(15, 12, 25, 0.9), 0 0 0 calc(4.5px * var(--s)) var(--ot); }
+.ov-history .empty { font-size: calc(18px * var(--s)); font-weight: 500; opacity: 0.8; }
 
 /* ====================================================== 4. RÉCAP DE SESSION */
-.ov-summary .card { --cut2: calc(44px * var(--s)); }
+.ov-summary .card { --r: calc(56px * var(--s)); --plate: rgba(15, 12, 25, 0.82); padding: calc(44px * var(--s)) calc(48px * var(--s)); }
 .ov-summary .card::after {
-  border-radius: calc(32px * var(--s));
-  clip-path: polygon(0 0, calc(100% - var(--cut2)) 0, 100% var(--cut2), 100% 100%, 0 100%);
+  border-radius: var(--r);
+  clip-path: none;
+  background: var(--glass-fill);
 }
-.ov-summary .card::before { display: none; }
-.ov-summary .head h1 { font-family: var(--num); font-size: calc(30px * var(--s)); font-weight: 700; }
-.ov-summary .head .who { font-size: calc(22px * var(--s)); font-weight: 600; margin-right: calc(40px * var(--s)); }
-.ov-summary .big b { font-family: var(--num); font-size: calc(124px * var(--s)); font-weight: 700; line-height: 0.95; }
-.ov-summary .big i, .ov-summary .ring .val i { font-size: calc(21px * var(--s)); font-weight: 500; }
-.ov-summary .ring .val b { font-family: var(--num); font-size: calc(78px * var(--s)); font-weight: 700; line-height: 0.95; }
-.ov-summary .tile b { font-family: var(--num); font-size: calc(31px * var(--s)); font-weight: 700; line-height: 1.1; }
-.ov-summary .tile i { font-size: calc(17px * var(--s)); font-weight: 500; }
+.ov-summary .head { border-bottom: 0; padding: 0 calc(8px * var(--s)); align-items: center; }
+.ov-summary .head h1 { font-size: calc(38px * var(--s)); font-weight: 600; letter-spacing: -0.02em; }
+.ov-summary .head .who { font-size: calc(21px * var(--s)); font-weight: 500; opacity: 1; padding: calc(8px * var(--s)) calc(20px * var(--s)); border-radius: 999px; background: var(--tile); }
+.ov-summary .head .who:empty { display: none; }
+.ov-summary .main { align-items: center; margin: calc(22px * var(--s)) calc(8px * var(--s)) calc(30px * var(--s)); }
+.ov-summary .rec { gap: calc(56px * var(--s)); }
+.ov-summary .vs { display: none; }
+.ov-summary .big b { font-size: calc(168px * var(--s)); font-weight: 600; line-height: 0.95; letter-spacing: -0.05em; }
+.ov-summary .big i { font-size: calc(23px * var(--s)); font-weight: 500; opacity: 0.78; }
+/* winrate : l'anneau, avec le pourcentage au milieu */
+.ov-summary .ring { position: relative; width: calc(224px * var(--s)); height: calc(224px * var(--s)); text-align: center; }
+.ov-summary .ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ov-summary .ring .val { position: absolute; inset: 0; display: grid; place-items: center; }
+.ov-summary .ring .val b { font-size: calc(54px * var(--s)); font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
+.ov-summary .ring .val i { font-size: calc(19px * var(--s)); font-weight: 500; opacity: 0.78; margin-top: calc(4px * var(--s)); }
+.ov-summary .grid { gap: calc(10px * var(--s)); border-top: 0; }
+.ov-summary .tile, .ov-summary .tile:nth-child(4n + 1) { padding: calc(18px * var(--s)) calc(22px * var(--s)); border: 0; border-radius: calc(26px * var(--s)); background: var(--tile); }
+.ov-summary .tile b { font-size: calc(38px * var(--s)); font-weight: 600; font-variant-numeric: normal; letter-spacing: -0.02em; }
+.ov-summary .tile i { font-size: calc(18px * var(--s)); font-weight: 500; opacity: 0.78; }
 .ov-summary .tile.hot b { color: var(--violet); }
-.ov-summary .last span.t { font-size: calc(17px * var(--s)); }
+.ov-summary .last { margin: calc(28px * var(--s)) calc(8px * var(--s)) 0; }
+.ov-summary .last span.t { font-size: calc(18px * var(--s)); font-weight: 500; opacity: 0.8; }

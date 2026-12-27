@@ -55,9 +55,9 @@ pub fn default_settings() -> Value {
             "showMmr": true,
             // session (+45) | value (1175) | both
             "mmrMode": "session",
-            "winColor": "#2ef2a0",
-            "lossColor": "#ff4d6d",
-            "otColor": "#ffb020",
+            "winColor": "#c6f24e",
+            "lossColor": "#ff6f7d",
+            "otColor": "#ffb454",
             "scale": 1
         },
         "alerts": {
@@ -184,6 +184,10 @@ const OLD_TEXTS: [(&str, &str); 6] =
     [("win", "VICTOIRE"), ("loss", "DÉFAITE"), ("overtime", "OVERTIME"), ("ot_win", "VICTOIRE EN OVERTIME"), ("ot_loss", "DÉFAITE EN OVERTIME"), ("streak", "SÉRIE DE {n}")];
 const OLD_TEMPLATE: &str = "{w}{lw} - {l}{ll} · {wr}% · Série {streak}";
 
+/// Couleurs par défaut jusqu'à la 3.0.2 (victoire, défaite, overtime) : remplacées par les nouvelles si aucune des
+/// trois n'a été changée.
+const OLD_COLORS: [(&str, &str); 3] = [("winColor", "#2ef2a0"), ("lossColor", "#ff4d6d"), ("otColor", "#ffb020")];
+
 fn set(s: &mut Value, section: &str, key: &str, v: Value) {
     if let Some(o) = s.get_mut(section).and_then(Value::as_object_mut) {
         o.insert(key.into(), v);
@@ -210,6 +214,12 @@ pub fn migrate_defaults(s: &mut Value) {
             if texts.get(k).and_then(Value::as_str) == Some(old) {
                 texts.insert(k.into(), json!(""));
             }
+        }
+    }
+    if OLD_COLORS.iter().all(|(k, old)| s["overlay"][k].as_str().is_some_and(|c| c.eq_ignore_ascii_case(old))) {
+        let new = default_settings();
+        for (k, _) in OLD_COLORS {
+            set(s, "overlay", k, new["overlay"][k].clone());
         }
     }
     if s["overlay"]["labelWin"] == "V" {
@@ -253,7 +263,7 @@ mod tests {
         );
         assert_eq!(s["overlay"]["scale"], 1.5);
         assert!(s["overlay"].get("inconnu").is_none());
-        assert_eq!(s["overlay"]["winColor"], "#2ef2a0", "type différent refusé");
+        assert_eq!(s["overlay"]["winColor"], "#c6f24e", "type différent refusé");
         assert_eq!(s["alerts"]["customSounds"]["win"], "a.mp3", "map libre : nouvelle clé acceptée");
         assert!(s.get("nouveau").is_none());
         assert!(s["obs"].is_object());
@@ -296,6 +306,15 @@ mod tests {
         deep_merge(&mut s, &disk, false);
         migrate_defaults(&mut s);
         s
+    }
+
+    #[test]
+    fn anciennes_couleurs_par_defaut_remplacees() {
+        let s = loaded(json!({ "overlay": { "winColor": "#2EF2A0", "lossColor": "#ff4d6d", "otColor": "#ffb020" } }));
+        assert_eq!((s["overlay"]["winColor"].as_str(), s["overlay"]["otColor"].as_str()), (Some("#c6f24e"), Some("#ffb454")));
+        // une seule couleur choisie : les trois sont gardées
+        let s = loaded(json!({ "overlay": { "winColor": "#112233", "lossColor": "#ff4d6d", "otColor": "#ffb020" } }));
+        assert_eq!((s["overlay"]["winColor"].as_str(), s["overlay"]["lossColor"].as_str()), (Some("#112233"), Some("#ff4d6d")));
     }
 
     #[test]

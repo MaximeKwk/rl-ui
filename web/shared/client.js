@@ -195,7 +195,7 @@
   // Couleurs du thème -> variables CSS (+ variantes lumineuses/transparentes)
   OT.applyColors = function (o = {}) {
     const root = document.documentElement.style;
-    for (const [k, def] of [['win', '#2ef2a0'], ['loss', '#ff4d6d'], ['ot', '#ffb020']]) {
+    for (const [k, def] of [['win', '#c6f24e'], ['loss', '#ff6f7d'], ['ot', '#ffb454']]) {
       const c = rgb(OT.params.get(k) ? `#${OT.params.get(k).replace('#', '')}` : o[`${k}Color`]) || rgb(def);
       const light = c.map((v) => Math.round(v + (255 - v) * 0.18));
       root.setProperty(`--${k}`, `rgb(${c.join(',')})`);

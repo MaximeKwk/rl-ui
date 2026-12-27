@@ -205,9 +205,9 @@ pub fn counter_view(state: &Value, settings: &Value) -> Option<CounterView> {
         losses: num(&s["losses"]) as i64,
         label_win: text_or(&o["labelWin"], || tr!("lbl.w")),
         label_loss: text_or(&o["labelLoss"], || tr!("lbl.l")),
-        win_color: o["winColor"].as_str().and_then(hex).unwrap_or(Color32::from_rgb(0x2e, 0xf2, 0xa0)),
-        loss_color: o["lossColor"].as_str().and_then(hex).unwrap_or(Color32::from_rgb(0xff, 0x4d, 0x6d)),
-        ot_color: o["otColor"].as_str().and_then(hex).unwrap_or(Color32::from_rgb(0xff, 0xb0, 0x20)),
+        win_color: o["winColor"].as_str().and_then(hex).unwrap_or(Color32::from_rgb(0xc6, 0xf2, 0x4e)),
+        loss_color: o["lossColor"].as_str().and_then(hex).unwrap_or(Color32::from_rgb(0xff, 0x6f, 0x7d)),
+        ot_color: o["otColor"].as_str().and_then(hex).unwrap_or(Color32::from_rgb(0xff, 0xb4, 0x54)),
         stats,
         overtime: in_ot.then(|| fmt_clock(&live["time"], true)),
         accent: accent(live, o),
@@ -432,7 +432,7 @@ pub(crate) mod tests {
         });
         let v = counter_view(&st, &settings()).unwrap();
         assert_eq!((v.wins, v.losses, v.label_win.as_str(), v.label_loss.as_str()), (3, 1, "V", "D"));
-        assert_eq!(v.win_color, Color32::from_rgb(0x2e, 0xf2, 0xa0));
+        assert_eq!(v.win_color, Color32::from_rgb(0xc6, 0xf2, 0x4e));
         let s: Vec<(&str, &str, Tone)> = v.stats.iter().map(|s| (s.value.as_str(), s.label.as_str(), s.tone)).collect();
         assert_eq!(s, [("+32", "MMR", Tone::Up), ("2", "série", Tone::Cold), ("75%", "winrate", Tone::Plain), ("1-0", "OT", Tone::Plain)]);
         assert_eq!(v.overtime.as_deref(), Some("+1:05"));

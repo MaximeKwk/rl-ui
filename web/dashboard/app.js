@@ -1290,7 +1290,7 @@
     $('#themeGrid').innerHTML = list
       .map((t) => {
         const c = t.colors || {};
-        const sw = [c.win || '#2ef2a0', c.loss || '#ff4d6d', c.ot || '#ffb020'];
+        const sw = [c.win || '#c6f24e', c.loss || '#ff6f7d', c.ot || '#ffb454'];
         const thumb = t.hasPreview
           ? `<img src="/themes/${esc(t.id)}/preview.png?v=${esc(t.version)}-${D.themes.rev || 0}" alt="" loading="lazy" />`
           : `<div class="sw">${sw.map((x) => `<i style="background:${esc(x)}"></i>`).join('')}</div>`;
