@@ -145,7 +145,14 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
 
 type Ws = tokio_tungstenite::WebSocketStream<Box<dyn Io>>;
 
+/// Délai pour établir la connexion au chat, puis pour qu'un envoi parte.
+const NET_TIMEOUT: Duration = Duration::from_secs(15);
+
 async fn connect_ws(url: &str) -> Result<Ws, String> {
+    tokio::time::timeout(NET_TIMEOUT, open_ws(url)).await.map_err(|_| "timeout".to_owned())?
+}
+
+async fn open_ws(url: &str) -> Result<Ws, String> {
     let u = url::Url::parse(url).map_err(|e| e.to_string())?;
     let host = u.host_str().ok_or("host")?.to_owned();
     let tls = u.scheme() == "wss";
@@ -185,6 +192,8 @@ pub struct TwitchOptions {
     pub irc_url: String,
     /// Tests : délai entre deux vérifications du code.
     pub poll_ms: Option<u64>,
+    /// Sans nouvelles du chat pendant ce temps, on lui demande s'il est là ; sans réponse, on se reconnecte.
+    pub quiet: Duration,
     pub vault: Vault,
     pub client_id: String,
 }
@@ -199,6 +208,7 @@ impl TwitchOptions {
             fetch: Arc::new(HttpClient::new()),
             irc_url: IRC_URL.into(),
             poll_ms: None,
+            quiet: Duration::from_secs(60),
             vault,
             client_id: std::env::var("RLUI_TWITCH_CLIENT_ID").unwrap_or_else(|_| TWITCH_CLIENT_ID.into()),
         }
@@ -250,6 +260,8 @@ struct State {
     device: Option<Device>,
     last_use: HashMap<String, i64>,
     retry: u32,
+    /// Jeton déjà renouvelé depuis la dernière connexion réussie : un second refus demande de se reconnecter.
+    renewed: bool,
     timer: Option<JoinHandle<()>>,
     poll: Option<JoinHandle<()>>,
 }
@@ -330,12 +342,11 @@ impl Inner {
     }
 
     fn write(&self, a: &Map<String, Value>) {
-        if let Some(dir) = self.file.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         let a = Value::Object(a.clone());
         let body = if self.o.vault.available() { json!({ "enc": self.o.vault.seal(&jsval::stringify(&a)) }) } else { a };
-        let _ = std::fs::write(&self.file, jsval::stringify(&body));
+        if let Err(e) = crate::store::write_atomic(&self.file, jsval::stringify(&body).as_bytes()) {
+            eprintln!("[twitch] connexion non enregistrée : {e}");
+        }
     }
 
     fn save_auth(&self, st: &mut State, a: Option<Map<String, Value>>) {
@@ -375,14 +386,26 @@ impl Inner {
         Ok(())
     }
 
+    /// Renouvelle le jeton. `Ok(false)` : Twitch refuse, il faut se reconnecter ; `Err` : Twitch injoignable, à réessayer.
     async fn refresh(&self) -> Result<bool, String> {
         let rt = lock(&self.st).auth.as_ref().and_then(|a| a.get("refresh_token")).filter(|r| truthy(Some(r))).map(|r| to_js_string(Some(r)));
         let Some(rt) = rt else { return Ok(false) };
         let r = self.post("https://id.twitch.tv/oauth2/token", &[("client_id", &self.o.client_id), ("grant_type", "refresh_token"), ("refresh_token", &rt)]).await?;
-        if !r.ok || !truthy(r.body.get("access_token")) {
+        if matches!(r.status, 400 | 401 | 403) {
             return Ok(false);
         }
-        self.use_tokens(&r.body).await?;
+        if !r.ok || !truthy(r.body.get("access_token")) {
+            return Err(msg_of(&r.body, r.status));
+        }
+        // enregistré tout de suite : l'ancien jeton de renouvellement ne resservira pas
+        let mut st = lock(&self.st);
+        let Some(mut a) = st.auth.clone() else { return Ok(false) };
+        for k in ["access_token", "refresh_token"] {
+            if let Some(v) = r.body.get(k).filter(|v| truthy(Some(v))) {
+                a.insert(k.into(), v.clone());
+            }
+        }
+        self.save_auth(&mut st, Some(a));
         Ok(true)
     }
 
@@ -412,10 +435,13 @@ impl Inner {
         match self.post("https://id.twitch.tv/oauth2/token", &form).await {
             Ok(r) if r.ok && truthy(r.body.get("access_token")) => {
                 lock(&self.st).device = None;
-                match self.use_tokens(&r.body).await {
-                    Ok(()) => return self.connect(),
-                    Err(e) => lock(&self.st).error = e,
+                if let Err(e) = self.use_tokens(&r.body).await {
+                    let mut st = lock(&self.st);
+                    st.state = "error";
+                    st.error = e;
+                    return self.changed(&st);
                 }
+                return self.connect();
             }
             Ok(r) => {
                 // "authorization_pending" tant que l'utilisateur n'a pas validé
@@ -469,8 +495,13 @@ impl Inner {
         if st.state == "off" {
             return;
         }
+        self.reconnect_later(&mut st);
+    }
+
+    /// Nouvel essai, de plus en plus espacé (2 s à 1 min).
+    fn reconnect_later(self: &Arc<Self>, st: &mut State) {
         st.state = "connecting";
-        self.changed(&st);
+        self.changed(st);
         let ms = (2000u64.saturating_mul(1u64 << st.retry.min(20))).min(60_000);
         st.retry += 1;
         let me = self.clone();
@@ -490,21 +521,28 @@ impl Inner {
         let notice = p(1).unwrap_or("").to_lowercase();
         if m.command == "NOTICE" && (notice.contains("authentication failed") || notice.contains("improperly formatted auth")) {
             // jeton expiré : on le renouvelle une fois, sinon il faut se reconnecter
-            {
-                let mut st = lock(&self.st);
-                self.disconnect(&mut st, true);
-            }
+            let mut st = lock(&self.st);
+            self.disconnect(&mut st, true);
+            let again = std::mem::replace(&mut st.renewed, true);
             let me = self.clone();
-            tokio::spawn(async move {
-                if me.refresh().await.unwrap_or(false) {
+            // (dans `timer` : une déconnexion demandée entre-temps annule la suite)
+            st.timer = Some(tokio::spawn(async move {
+                let r = if again { Ok(false) } else { me.refresh().await };
+                if r == Ok(true) {
                     return me.connect();
                 }
                 let mut st = lock(&me.st);
+                if r.is_err() {
+                    // Twitch injoignable : le compte reste relié, on réessaie plus tard
+                    st.renewed = false;
+                    return me.reconnect_later(&mut st);
+                }
+                st.renewed = false;
                 me.save_auth(&mut st, None);
                 st.state = "error";
                 st.error = "auth".into();
                 me.changed(&st);
-            });
+            }));
             return;
         }
         let login = lock(&self.st).auth.as_ref().map(|a| to_js_string(a.get("login"))).unwrap_or_else(|| "null".into());
@@ -514,6 +552,7 @@ impl Inner {
                 st.state = "connected";
                 st.error = String::new();
                 st.retry = 0;
+                st.renewed = false;
                 self.changed(&st);
             }
             return;
@@ -567,13 +606,26 @@ async fn run(inner: Arc<Inner>, id: u64, auth: Map<String, Value>, channel: Stri
     ] {
         let _ = out.send(l);
     }
+    // une connexion coupée sans prévenir (veille, Wi-Fi changé) reste ouverte en apparence : on vérifie qu'elle répond
+    let quiet = inner.o.quiet;
+    let mut check = tokio::time::interval_at(tokio::time::Instant::now() + quiet, quiet);
+    let mut silent = 0;
     loop {
         tokio::select! {
             l = out_rx.recv() => match l {
-                Some(l) => { if sink.send(Message::text(l)).await.is_err() { break; } }
+                Some(l) => { if !matches!(tokio::time::timeout(NET_TIMEOUT, sink.send(Message::text(l))).await, Ok(Ok(()))) { break; } }
                 None => break,
             },
-            m = stream.next() => match m {
+            _ = check.tick() => {
+                silent += 1;
+                if silent > 2 {
+                    break;
+                }
+                if silent == 2 {
+                    let _ = out.send("PING :rl-ui".into());
+                }
+            }
+            m = stream.next() => { silent = 0; match m {
                 Some(Ok(Message::Text(t))) => {
                     for line in t.as_str().split("\r\n").filter(|l| !l.is_empty()) {
                         inner.line(line, &out);
@@ -581,7 +633,7 @@ async fn run(inner: Arc<Inner>, id: u64, auth: Map<String, Value>, channel: Stri
                 }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                 Some(Ok(_)) => {}
-            },
+            } }
         }
     }
     inner.on_close(id);
@@ -591,7 +643,7 @@ impl TwitchChat {
     pub fn new(o: TwitchOptions) -> (TwitchChat, UnboundedReceiver<TwitchEvent>) {
         let (tx, rx) = unbounded_channel();
         let file = o.data_dir.join("twitch-auth.json");
-        let st = State { auth: None, conn: None, state: "off", error: String::new(), device: None, last_use: HashMap::new(), retry: 0, timer: None, poll: None };
+        let st = State { auth: None, conn: None, state: "off", error: String::new(), device: None, last_use: HashMap::new(), retry: 0, renewed: false, timer: None, poll: None };
         let inner = Arc::new(Inner { o, file, tx, st: Mutex::new(st), ids: AtomicU64::new(0) });
         let auth = inner.load_auth();
         lock(&inner.st).auth = auth;
@@ -622,6 +674,7 @@ impl TwitchChat {
             (if n.is_nan() || n == 0.0 { 5.0 } else { n }).max(2.0)
         };
         let mut st = lock(&inner.st);
+        inner.disconnect(&mut st, true);
         st.device = Some(Device {
             id: inner.ids.fetch_add(1, Ordering::SeqCst) + 1,
             code: to_js_string(d.get("user_code")),
@@ -815,6 +868,90 @@ mod tests {
         chat.logout();
         assert!(!dir.0.join("twitch-auth.json").exists());
         assert_eq!(chat.status().state, "off");
+    }
+
+    /// Faux Twitch dont le renouvellement échoue d'abord sans réponse, puis répond `status`.
+    struct Renewal {
+        calls: Mutex<u32>,
+        status: u16,
+    }
+
+    impl Fetch for Renewal {
+        fn fetch(&self, req: Request) -> FetchFuture<'_> {
+            Box::pin(async move {
+                let mut n = self.calls.lock().unwrap();
+                *n += 1;
+                if *n == 1 {
+                    return Err(crate::fetch::FetchError::Network(req.url));
+                }
+                let body = if self.status == 200 { json!({ "access_token": "neuf", "refresh_token": "r2" }) } else { json!({ "message": "Invalid refresh token" }) };
+                Ok(Response { status: self.status, headers: vec![], body: body.to_string().into_bytes() })
+            })
+        }
+    }
+
+    /// Faux chat : refuse tout jeton sauf `neuf` ; muet ensuite. Compte les connexions.
+    async fn strict_chat() -> (u16, Arc<Mutex<Vec<String>>>) {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let rec = log.clone();
+        tokio::spawn(async move {
+            while let Ok((sock, _)) = l.accept().await {
+                let rec = rec.clone();
+                tokio::spawn(async move {
+                    let mut ws = tokio_tungstenite::accept_async(sock).await.unwrap();
+                    let mut ok = false;
+                    while let Some(Ok(Message::Text(t))) = ws.next().await {
+                        let l = t.as_str().to_owned();
+                        rec.lock().unwrap().push(l.clone());
+                        ok |= l == "PASS oauth:neuf";
+                        if l.starts_with("JOIN") {
+                            let r = if ok { ":tmi.twitch.tv ROOMSTATE #zoxam" } else { ":tmi.twitch.tv NOTICE * :Login authentication failed" };
+                            let _ = ws.send(Message::text(format!("{r}\r\n"))).await;
+                        }
+                    }
+                });
+            }
+        });
+        (port, log)
+    }
+
+    async fn renewal(status: u16) -> (Tmp, TwitchChat, Arc<Mutex<Vec<String>>>, UnboundedReceiver<TwitchEvent>) {
+        let dir = Tmp::new("rlui-tw-r-");
+        std::fs::write(dir.0.join("twitch-auth.json"), r#"{"access_token":"vieux","refresh_token":"r1","login":"zoxam"}"#).unwrap();
+        let (port, log) = strict_chat().await;
+        let mut o = TwitchOptions::new(&dir.0, Arc::new(|| json!({ "chat": { "enabled": true } })), Arc::new(|_| String::new()), Vault::none());
+        o.fetch = Arc::new(Renewal { calls: Mutex::new(0), status });
+        o.client_id = "test".into();
+        o.irc_url = format!("ws://127.0.0.1:{port}");
+        o.quiet = Duration::from_millis(400);
+        let (chat, rx) = TwitchChat::new(o);
+        chat.start();
+        (dir, chat, log, rx)
+    }
+
+    #[tokio::test]
+    async fn twitch_injoignable_ne_deconnecte_pas_le_compte() {
+        let (dir, chat, log, _rx) = renewal(200).await;
+        let file = dir.0.join("twitch-auth.json");
+        // premier renouvellement sans réponse : le compte reste relié, puis le second essai aboutit
+        assert!(wait_for(|| chat.status().state == "connected").await, "{:?}", chat.status());
+        let disk = std::fs::read_to_string(&file).unwrap();
+        assert!(disk.contains("neuf") && disk.contains("r2") && disk.contains("zoxam"), "{disk}");
+        // le chat ne répond plus à rien : la connexion morte est remplacée
+        let logins = || log.lock().unwrap().iter().filter(|l| *l == "PASS oauth:neuf").count();
+        assert!(wait_for(|| logins() >= 2).await);
+        assert!(log.lock().unwrap().iter().any(|l| l == "PING :rl-ui"));
+        chat.stop();
+    }
+
+    #[tokio::test]
+    async fn renouvellement_refuse_demande_de_se_reconnecter() {
+        let (dir, chat, _log, _rx) = renewal(400).await;
+        assert!(wait_for(|| chat.status().state == "error").await, "{:?}", chat.status());
+        assert_eq!((chat.status().error.as_str(), chat.status().login), ("auth", None));
+        assert!(!dir.0.join("twitch-auth.json").exists());
     }
 
     #[cfg(windows)]

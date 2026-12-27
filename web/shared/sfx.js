@@ -179,7 +179,12 @@
         const a = audioCache[customUrl] || (audioCache[customUrl] = new Audio(customUrl));
         a.volume = Math.max(0, Math.min(1, volume));
         a.currentTime = 0;
-        a.play().catch(() => {});
+        a.play().catch((e) => {
+          // fichier perso illisible ou disparu : le son d'origine plutôt qu'une alerte muette
+          if (!e || e.name !== 'NotSupportedError') return;
+          delete audioCache[customUrl];
+          window.SFX.play(type, volume);
+        });
         return;
       }
       const c = ac();

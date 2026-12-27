@@ -65,8 +65,9 @@ impl CasterAssets {
     }
 
     fn save_index(&self) {
-        let _ = std::fs::create_dir_all(&self.dir);
-        let _ = std::fs::write(&self.index_file, jsval::stringify_pretty(&json!({ "logos": self.logos, "photos": self.photos })));
+        if let Err(e) = crate::store::write_atomic(&self.index_file, jsval::stringify_pretty(&json!({ "logos": self.logos, "photos": self.photos })).as_bytes()) {
+            eprintln!("[caster] index des images non enregistré : {e}");
+        }
     }
 
     fn unlink(&self, name: Option<&Value>) {

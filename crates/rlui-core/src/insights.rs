@@ -598,17 +598,21 @@ pub fn mmr_series(store: &Store, mmr: &dyn MmrSource, account_id: Option<&str>, 
         }
         // le point juste avant la période sert de départ : la variation affichée couvre toute la période
         let start = all.iter().rfind(|p| p.at < from).map_or(pts[0].mmr.0, |p| p.mmr.0);
+        let last_val = pts[pts.len() - 1].mmr.0;
+        let max = pts.iter().map(|p| p.mmr.0).fold(f64::NEG_INFINITY, f64::max);
+        let min = pts.iter().map(|p| p.mmr.0).fold(f64::INFINITY, f64::min);
+        let (top, low) = (pts.iter().position(|p| p.mmr.0 == max).unwrap_or(0), pts.iter().position(|p| p.mmr.0 == min).unwrap_or(0));
+        let peak_at = pts[top].at;
         if pts.len() > max_points {
+            // courbe allégée, qui garde toujours le plus haut, le plus bas et le dernier point
             let step = pts.len() as f64 / max_points as f64;
-            let last = pts[pts.len() - 1].clone();
-            pts = (0..max_points).map(|i| pts[(pts.len() - 1).min(js_round(i as f64 * step) as usize)].clone()).chain(std::iter::once(last)).collect();
+            let last = pts.len() - 1;
+            let mut keep: Vec<usize> = (0..max_points).map(|i| last.min(js_round(i as f64 * step) as usize)).chain([top, low, last]).collect();
+            keep.sort_unstable();
+            keep.dedup();
+            pts = keep.into_iter().map(|i| pts[i].clone()).collect();
         }
-        let vals: Vec<f64> = pts.iter().map(|p| p.mmr.0).collect();
-        let last_val = *vals.last().unwrap();
-        let max = vals.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        let min = vals.iter().cloned().fold(f64::INFINITY, f64::min);
         let cur = mmr.current(&key);
-        let peak_at = pts[vals.iter().position(|v| *v == max).unwrap_or(0)].at;
         out.push(Series {
             name: playlists::describe(playlist, true).name,
             current: js_round(cur.map_or(last_val, |c| c.0)) as i64,
@@ -750,6 +754,9 @@ mod tests {
             let s =
                 MmrSample { account_id: ACC.into(), account_name: "Nitro_42".into(), playlist: 11, mu: (value - 100.0) / 20.0, mmr: value, tier: None, party_size: None, at: Some(self.t), secs: None };
             self.mmr.on_sample(&mut self.store, &s);
+        }
+        fn series_max(&self, max_points: usize) -> Vec<Series> {
+            mmr_series(&self.store, &self.mmr.view(&self.store), None, "all", self.t, max_points)
         }
         fn series(&self, account_id: Option<&str>, range: &str) -> Vec<Series> {
             mmr_series(&self.store, &self.mmr.view(&self.store), account_id, range, self.t, 400)
@@ -990,5 +997,21 @@ mod tests {
         assert!(lines[2].contains("\"'=HYPERLINK(\"\"http://x\"\")\""), "pas de formule exécutable dans un tableur");
         assert_eq!(csv_cell("-12.5".into()), "-12.5");
         assert_eq!(csv_cell("-x".into()), "'-x");
+    }
+
+    #[test]
+    fn courbe_allegee_garde_le_pic_et_le_creux() {
+        let mut s = Setup::new();
+        for i in 0..60 {
+            s.sample(match i {
+                31 => 950.0,
+                44 => 610.0,
+                _ => 800.0 + f64::from(i % 3),
+            });
+        }
+        let (full, light) = (s.series_max(400).remove(0), s.series_max(7).remove(0));
+        assert_eq!((light.max, light.min, light.peak_at), (950, 610, full.peak_at));
+        assert!(light.points.len() <= 10 && light.points.iter().any(|p| p.at == light.peak_at));
+        assert_eq!(light.points.last(), full.points.last());
     }
 }

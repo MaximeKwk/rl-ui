@@ -74,7 +74,36 @@ fn read_json(file: &Path) -> Option<Value> {
 }
 
 fn write_theme_json(file: &Path, v: &Value) -> std::io::Result<()> {
-    std::fs::write(file, format!("{}\n", jsval::stringify_pretty(v)))
+    crate::store::write_atomic(file, format!("{}\n", jsval::stringify_pretty(v)).as_bytes())
+}
+
+/// Remplace le contenu d'un dossier de thème. Tout est d'abord écrit à côté (`.tmp`) : si l'écriture échoue
+/// (disque plein…), le thème déjà installé reste tel quel.
+fn replace_files(dest: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {
+    let before = walk(dest);
+    let tmp = |rel: &str| dest.join(format!("{rel}.tmp"));
+    let staged = files.iter().try_for_each(|(rel, data)| {
+        let p = tmp(rel);
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&p, data)
+    });
+    let done = staged.and_then(|_| files.iter().try_for_each(|(rel, _)| std::fs::rename(tmp(rel), dest.join(rel))));
+    if let Err(e) = done {
+        for (rel, _) in files {
+            let _ = std::fs::remove_file(tmp(rel));
+        }
+        if before.is_empty() {
+            let _ = std::fs::remove_dir_all(dest);
+        }
+        return Err(e);
+    }
+    // fichiers de l'ancienne version qui ne servent plus (Windows ne distingue pas la casse des noms)
+    for old in before.iter().filter(|o| !files.iter().any(|(rel, _)| rel.eq_ignore_ascii_case(o))) {
+        let _ = std::fs::remove_file(dest.join(old));
+    }
+    Ok(())
 }
 
 /// `{ id, ...theme }`
@@ -292,7 +321,15 @@ impl ThemeManager {
     }
 
     pub fn get(&self, id: &str) -> Option<ThemeInfo> {
-        self.list().into_iter().find(|t| t.id == id)
+        // un seul dossier à lire (appelé pour chaque fichier servi) ; l'identifiant doit être un simple nom de dossier
+        if id.is_empty() || id.starts_with('.') || id.contains(['/', '\\', ':']) {
+            return None;
+        }
+        [(&self.builtin_dir, true), (&self.user_dir, false)].into_iter().find_map(|(root, builtin)| {
+            let dir = root.join(id);
+            std::fs::symlink_metadata(&dir).ok().filter(|m| m.is_dir())?;
+            self.meta(&dir, id, builtin)
+        })
     }
 
     /// Chemin d'un fichier du thème (`None` si interdit ou absent).
@@ -362,14 +399,7 @@ impl ThemeManager {
                 _ => refused.push(e.name.clone()),
             }
         }
-        let _ = std::fs::remove_dir_all(&dest);
-        for (rel, data) in &files {
-            let p = dest.join(rel);
-            if let Some(parent) = p.parent() {
-                std::fs::create_dir_all(parent).map_err(io_err)?;
-            }
-            std::fs::write(&p, data).map_err(io_err)?;
-        }
+        replace_files(&dest, &files).map_err(io_err)?;
         self.changed();
         let name = if truthy(meta.get("name")) { to_js_string(meta.get("name")) } else { id.clone() };
         Ok(InstallResult { id, name, files: files.len(), refused })
@@ -419,7 +449,7 @@ impl ThemeManager {
             _ => self.free_id(if wanted.is_empty() { &name } else { wanted }),
         };
         let dest = self.user_dir.join(&target);
-        let _ = std::fs::remove_dir_all(&dest);
+        let mut out: Vec<(String, Vec<u8>)> = Vec::new();
         for f in files {
             if !is_composed_file(&f.path) || safe_rel(&f.path).is_none() {
                 continue;
@@ -428,13 +458,10 @@ impl ThemeManager {
             if theme_format::is_image_file(&f.path) && image_kind(&f.data).is_none() {
                 continue;
             }
-            let p = dest.join(&f.path);
-            if let Some(parent) = p.parent() {
-                std::fs::create_dir_all(parent).map_err(io_err)?;
-            }
             let data = if f.path == "theme.json" { format!("{}\n", jsval::stringify_pretty(&with_id(&target, &cleaned))).into_bytes() } else { f.data.clone() };
-            std::fs::write(&p, data).map_err(io_err)?;
+            out.push((f.path.clone(), data));
         }
+        replace_files(&dest, &out).map_err(io_err)?;
         self.changed();
         Ok(InstalledFiles { id: target, name, version: cleaned["version"].as_str().unwrap_or("").to_owned() })
     }
@@ -494,13 +521,14 @@ impl ThemeManager {
             return Err(tr!("s.themeNotComposed"));
         }
         let theme = theme_format::clean_theme(&jsval::spread(data, &serde_json::json!({ "format": theme_format::FORMAT })))?;
+        // le thème d'abord : ses anciennes images ne partent qu'une fois la nouvelle version enregistrée
+        write_theme_json(&t.dir.join("theme.json"), &with_id(&t.id, &theme)).map_err(io_err)?;
         let used = theme_format::used_images(&theme);
         for f in walk(&t.dir) {
             if f.starts_with("images/") && !used.contains(&f) {
                 let _ = std::fs::remove_file(t.dir.join(&f));
             }
         }
-        write_theme_json(&t.dir.join("theme.json"), &with_id(&t.id, &theme)).map_err(io_err)?;
         self.changed();
         Ok((t.id, theme))
     }
@@ -765,6 +793,31 @@ pub(crate) mod tests {
         tm.save_source(&id, &src.theme).unwrap();
         assert_eq!(tm.source(&id).unwrap().images, ["images/mon-logo.png"], "l'image inutilisée est retirée");
         assert!(tm.file(&id, "images/mon-logo.png").is_some());
+    }
+
+    #[test]
+    fn remplacement_rate_le_theme_reste_entier() {
+        let (tm, t) = manager();
+        let zip = |files: &[(&str, &[u8])]| write_zip(&files.iter().map(|(n, d)| ZipEntry::new(*n, d.to_vec())).collect::<Vec<_>>());
+        tm.install(&zip(&[("theme.json", br#"{"name":"Mien"}"#), ("theme.css", b"a{}"), ("vieux.css", b"b{}")])).unwrap();
+        // un dossier occupe la place d'un fichier à écrire : l'installation échoue, rien n'est perdu
+        let blocked = t.0.join("mien").join("images");
+        std::fs::write(&blocked, b"x").unwrap();
+        let next = zip(&[("theme.json", br#"{"name":"Mien","version":"2.0.0"}"#), ("images/logo.png", &PNG)]);
+        assert!(tm.install(&next).is_err());
+        let now = tm.get("mien").unwrap();
+        assert_eq!((now.version.as_str(), now.has_css), ("1.0.0", true));
+        assert!(!walk(&now.dir).iter().any(|f| f.ends_with(".tmp")));
+        // place libérée : la nouvelle version remplace tout, sans laisser d'ancien fichier
+        std::fs::remove_file(&blocked).unwrap();
+        tm.install(&next).unwrap();
+        let mut files = walk(&now.dir);
+        files.sort();
+        assert_eq!(files, ["images/logo.png", "theme.json"]);
+        assert_eq!(tm.get("mien").unwrap().version, "2.0.0");
+        for id in ["", "..", "mien/../mien", "mien\\images", "C:"] {
+            assert!(tm.get(id).is_none(), "{id}");
+        }
     }
 
     #[test]

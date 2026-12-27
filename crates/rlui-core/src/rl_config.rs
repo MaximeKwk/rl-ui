@@ -226,8 +226,12 @@ pub struct WriteResult {
 fn write_stats_values(file: &Path, rate: f64, force: bool) -> WriteResult {
     let cur = read_stats_ini(file);
     let values = stats_values(&cur, rate, force);
-    let text = read_latin1(file).unwrap_or_default();
-    match write_latin1(file, &set_ini_values(&text, SECTION, &values)) {
+    // fichier présent mais illisible (tenu par le jeu, droits) : le réécrire effacerait le reste de son contenu
+    let text = match read_latin1(file) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        t => Ok(t.unwrap_or_default()),
+    };
+    match text.and_then(|t| write_latin1(file, &set_ini_values(&t, SECTION, &values))) {
         Ok(()) => WriteResult { file: cur.file, ok: true, error: None, needs_admin: None },
         Err(e) => {
             let denied = e.kind() == std::io::ErrorKind::PermissionDenied;
@@ -524,6 +528,18 @@ mod tests {
         assert_eq!(j["defaults"][0]["platform"], "Steam");
         assert_eq!(j["user"]["exists"], false);
         assert!(j["user"].get("section").is_none());
+    }
+
+    #[test]
+    fn fichier_illisible_jamais_reecrit() {
+        // un dossier à la place du fichier : la lecture échoue, comme pour un fichier tenu par le jeu
+        let d = TmpDir::new();
+        let f = d.0.join("TAStatsAPI.ini");
+        std::fs::create_dir_all(&f).unwrap();
+        let r = write_stats_values(&f, 10.0, false);
+        assert!(!r.ok && r.error.is_some());
+        // fichier absent : créé
+        assert!(write_stats_values(&d.0.join("neuf.ini"), 10.0, false).ok);
     }
 
     #[test]

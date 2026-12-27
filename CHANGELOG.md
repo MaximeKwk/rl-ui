@@ -6,6 +6,14 @@
 - **Your data is safer**: when `data.json` cannot be saved (disk full, file held by an antivirus…), RL-UI keeps trying and says so, instead of silently dropping the change. A data file that cannot be read is set aside instead of being overwritten, and no longer replaces the backup copy.
 - **Diagnostic**: two new checks, *Overlay server* (tells you when the port was taken and the addresses in OBS no longer match) and *Your data*. If the overlay server cannot start, the app says so.
 - **Diagnostic report**: your Windows user folder is hidden everywhere in the report, event log included.
+- **OBS / Streamlabs actions close together** (overtime then win): OBS now goes back to the scene you were on before the first one, and stays where you are if you changed scene yourself. A source shown again is no longer hidden too early.
+- **Twitch chat**: a network cut while RL-UI renews your login no longer unlinks your account. A connection that died silently (sleep, Wi-Fi change) is noticed and reopened.
+- **Alerts overlay**: an alert that fails to display no longer blocks the next ones, and a custom sound that cannot be read falls back to the built-in one.
+- **Themes**: updating or saving a theme never leaves it half written when the disk is full, and theme files are served faster.
+- **Rocket League settings**: turning the Stats API on never rewrites a game file RL-UI could not read first.
+- **MMR curve**: the peak and the lowest value are always the real ones, on long periods too.
+- **Updates**: an installer already downloaded is reused, old ones are removed, and a failed check is retried after 10 minutes instead of 4 hours.
+- **Overlay server**: an OBS source that stops responding is disconnected instead of using more and more memory.
 - The Diagnostic page follows a language change right away, and no longer copies the whole match list on every redraw.
 
 ## 3.0.2

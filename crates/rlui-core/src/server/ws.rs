@@ -19,6 +19,8 @@ use tokio_tungstenite::tungstenite::protocol::{Message, Role, WebSocketConfig};
 const MAX_PAYLOAD: usize = 64 * 1024;
 /// Un client qui ne répond pas entre deux pings est coupé.
 const PING_EVERY: Duration = Duration::from_secs(20);
+/// Une page figée (source OBS bloquée) qui ne lit plus rien est coupée : sa file grossirait sans fin.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Hôte (avec le port) d'une origine `scheme://hôte[:port]/…` ; `None` si elle ne se lit pas.
 pub(crate) fn origin_host(origin: &str) -> Option<String> {
@@ -78,6 +80,14 @@ pub(super) fn upgrade(shared: &Arc<Shared>, req: Req) -> Resp {
     res
 }
 
+/// Envoie un message ; `false` si la page est partie ou ne lit plus.
+async fn send<S>(sink: &mut S, m: Message) -> bool
+where
+    S: futures_util::Sink<Message> + Unpin,
+{
+    matches!(tokio::time::timeout(SEND_TIMEOUT, sink.send(m)).await, Ok(Ok(())))
+}
+
 async fn client<S>(shared: Arc<Shared>, ws: WebSocketStream<S>, dashboard: bool)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -100,7 +110,7 @@ where
         tokio::select! {
             out = rx.recv() => match out {
                 Some(text) => {
-                    if sink.send(Message::text(text.as_ref())).await.is_err() {
+                    if !send(&mut sink, Message::text(text.as_ref())).await {
                         break;
                     }
                 }
@@ -118,14 +128,14 @@ where
                     break;
                 }
                 alive = false;
-                if sink.send(Message::Ping(Default::default())).await.is_err() {
+                if !send(&mut sink, Message::Ping(Default::default())).await {
                     break;
                 }
             }
             _ = stop.changed() => break,
         }
     }
-    let _ = sink.close().await;
+    let _ = tokio::time::timeout(Duration::from_secs(1), sink.close()).await;
     // une source OBS s'est fermée : le tableau de bord le montre tout de suite
     if engine.hub().remove(id) {
         engine.with(|c| c.changed());
@@ -150,5 +160,20 @@ fn on_message(shared: &Shared, id: u64, raw: &str) {
             let msg: Arc<str> = json!({ "type": "caster", "state": c.caster_state() }).to_string().into();
             c.hub.subscribe_caster(id, msg);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn page_figee_coupee() {
+        let (server, _page) = tokio::io::duplex(1024);
+        let ws = WebSocketStream::from_raw_socket(server, Role::Server, None).await;
+        let (mut sink, _stream) = ws.split();
+        assert!(send(&mut sink, Message::text("ok")).await);
+        // la page ne lit rien : son tampon se remplit, l'envoi abandonne au lieu d'attendre pour toujours
+        assert!(!send(&mut sink, Message::text("x".repeat(500_000))).await);
     }
 }

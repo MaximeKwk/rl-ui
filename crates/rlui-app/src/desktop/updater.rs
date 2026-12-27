@@ -23,6 +23,8 @@ pub const RELEASES: &str = "https://github.com/MaximeKwk/rl-ui/releases/latest";
 pub const DOWNLOAD_BASE: &str = "https://github.com/MaximeKwk/rl-ui/releases";
 /// Vérification toutes les 4 h, la première 15 s après le démarrage (comme la v2).
 pub const EVERY: Duration = Duration::from_secs(4 * 60 * 60);
+/// Après un échec (pas de réseau au démarrage…) : nouvel essai après 10 min, puis de plus en plus espacé.
+pub const RETRY: Duration = Duration::from_secs(10 * 60);
 pub const FIRST_CHECK: Duration = Duration::from_secs(15);
 /// Arguments de l'installeur NSIS d'electron-builder pour `quitAndInstall(isSilent = true, isForceRunAfter = true)`.
 pub const INSTALL_ARGS: [&str; 3] = ["--updated", "/S", "--force-run"];
@@ -153,6 +155,11 @@ pub fn parse_latest(text: &str) -> Option<Latest> {
     plain.then_some(Latest { version, path, sha512, size })
 }
 
+/// Attente avant la prochaine vérification, après `failures` échecs de suite.
+pub fn next_check(failures: u32) -> Duration {
+    if failures == 0 { EVERY } else { RETRY.saturating_mul(1 << (failures - 1).min(8)).min(EVERY) }
+}
+
 /// L'empreinte SHA-512 (base64, comme dans `latest.yml`) correspond-elle ?
 pub fn verify_sha512(bytes: &[u8], b64: &str) -> bool {
     let Ok(want) = base64::engine::general_purpose::STANDARD.decode(b64.trim()) else { return false };
@@ -250,9 +257,12 @@ impl Updater {
             return;
         }
         tokio::time::sleep(FIRST_CHECK).await;
+        let mut failures = 0;
         loop {
-            self.check(false, enabled()).await;
-            tokio::time::sleep(EVERY).await;
+            let on = enabled();
+            let failed = self.check(false, on).await["state"] == "error";
+            failures = if on && failed { failures + 1 } else { 0 };
+            tokio::time::sleep(next_check(failures)).await;
         }
     }
 
@@ -272,11 +282,22 @@ impl Updater {
                 self.set(json!({ "state": "checking" }));
                 match self.latest().await {
                     Err(e) => self.fail(e),
-                    Ok(l) if !newer(&l.version, &self.o.version) => self.set(json!({ "state": "none", "checkedAt": now_ms() })),
+                    Ok(l) if !newer(&l.version, &self.o.version) => {
+                        self.clean(None);
+                        self.set(json!({ "state": "none", "checkedAt": now_ms() }));
+                    }
                     Ok(l) => {
-                        self.set(json!({ "state": "downloading", "version": l.version, "percent": 0 }));
-                        match self.download(&l).await {
+                        // déjà téléchargé lors d'un lancement précédent (et vérifié à nouveau) : rien à reprendre
+                        let file = match self.downloaded(&l).await {
+                            Some(f) => Ok(f),
+                            None => {
+                                self.set(json!({ "state": "downloading", "version": l.version, "percent": 0 }));
+                                self.download(&l).await
+                            }
+                        };
+                        match file {
                             Ok(file) => {
+                                self.clean(Some(&l.path));
                                 *self.file.lock().unwrap() = Some(file);
                                 self.set(json!({ "state": "ready", "version": l.version, "percent": 100 }));
                             }
@@ -307,6 +328,22 @@ impl Updater {
             return Err(format!("HTTP {}", r.status));
         }
         parse_latest(&String::from_utf8_lossy(&r.body)).ok_or_else(|| "latest.yml illisible".to_owned())
+    }
+
+    async fn downloaded(&self, l: &Latest) -> Option<PathBuf> {
+        let file = self.o.dir.join(&l.path);
+        let bytes = tokio::fs::read(&file).await.ok()?;
+        verify_sha512(&bytes, &l.sha512).then_some(file)
+    }
+
+    /// Retire les installeurs qui ne servent plus, sauf `keep`.
+    fn clean(&self, keep: Option<&str>) {
+        for e in std::fs::read_dir(&self.o.dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if keep != Some(name.as_str()) && name.starts_with("RL-UI") && (name.ends_with(".exe") || name.ends_with(".part")) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
     }
 
     async fn download(&self, l: &Latest) -> Result<PathBuf, String> {
@@ -509,6 +546,37 @@ releaseDate: '2026-12-01T10:00:00.000Z'
         assert_eq!(l.len(), 1);
         assert_eq!(l[0].0, file);
         assert_eq!(l[0].1, ["--updated", "/S", "--force-run"]);
+    }
+
+    #[tokio::test]
+    async fn installeur_deja_la_reutilise_et_anciens_retires() {
+        let exe = b"MZ faux installeur".to_vec();
+        let s = setup(Mode::Installed, "3.0.0", vec![("/latest/download/latest.yml", 200, yml_for(&exe, "3.1.0").into_bytes()), ("/download/v3.1.0/RL-UI-Setup-3.1.0.exe", 200, exe.clone())]);
+        std::fs::create_dir_all(&s.dir).unwrap();
+        for f in ["RL-UI-Setup-3.0.0.exe", "RL-UI-Setup-3.1.0.exe.part", "autre.txt"] {
+            std::fs::write(s.dir.join(f), b"x").unwrap();
+        }
+        std::fs::write(s.dir.join("RL-UI-Setup-3.1.0.exe"), &exe).unwrap();
+        assert_eq!(s.up.check(false, true).await["state"], "ready");
+        assert_eq!(s.fake.log.lock().unwrap().len(), 1, "seul latest.yml est demandé");
+        let mut left: Vec<String> = std::fs::read_dir(&s.dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["RL-UI-Setup-3.1.0.exe", "autre.txt"]);
+        assert!(s.up.install());
+        // fichier abîmé : retéléchargé
+        let s = setup(Mode::Installed, "3.0.0", vec![("/latest/download/latest.yml", 200, yml_for(&exe, "3.1.0").into_bytes()), ("/download/v3.1.0/RL-UI-Setup-3.1.0.exe", 200, exe.clone())]);
+        std::fs::create_dir_all(&s.dir).unwrap();
+        std::fs::write(s.dir.join("RL-UI-Setup-3.1.0.exe"), b"coupe").unwrap();
+        assert_eq!(s.up.check(false, true).await["state"], "ready");
+        assert_eq!(std::fs::read(s.dir.join("RL-UI-Setup-3.1.0.exe")).unwrap(), exe);
+    }
+
+    #[test]
+    fn nouvel_essai_rapproche_apres_un_echec() {
+        assert_eq!(next_check(0), EVERY);
+        assert_eq!(next_check(1), RETRY);
+        assert_eq!(next_check(2), RETRY * 2);
+        assert_eq!(next_check(40), EVERY);
     }
 
     #[tokio::test]

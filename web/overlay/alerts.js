@@ -197,22 +197,30 @@
     shown = null;
   }
 
+  // Une alerte après l'autre ; une alerte en échec est retirée de l'écran sans bloquer les suivantes
   async function next() {
-    const a = queue.shift();
-    if (!a) {
-      busy = false;
-      return;
-    }
+    if (busy) return;
     busy = true;
+    for (let a = queue.shift(); a; a = queue.shift()) {
+      try {
+        await show(a);
+      } catch (e) {
+        console.error('alerte', e);
+        stage.textContent = '';
+        document.getElementById('cmp').textContent = '';
+        shown = null;
+      }
+      await sleep(120);
+    }
+    busy = false;
+  }
+
+  async function show(a) {
     try {
       await document.fonts.ready;
     } catch {}
     const comp = composition();
-    if (comp) {
-      await showComposed(a, comp);
-      await sleep(120);
-      return next();
-    }
+    if (comp) return showComposed(a, comp);
     const el = build(a);
     stage.appendChild(el);
     fit(el);
@@ -222,8 +230,6 @@
     el.classList.add('out');
     await sleep(460);
     el.remove();
-    await sleep(120);
-    next();
   }
 
   OT.on('config', applyConfig);
@@ -232,7 +238,7 @@
     if (only && !only.split(',').includes(a.type)) return;
     queue.push(a);
     if (queue.length > 4) queue.splice(0, queue.length - 4);
-    if (!busy) next();
+    next();
   });
   applyConfig();
   OT.connect({ overlay: 'alerts' });
@@ -247,7 +253,7 @@
     setTimeout(() => {
       const title = ((conf.alerts.texts && conf.alerts.texts[demo]) || OT.t(`alert.${demo}`)).replace('{n}', d.n);
       queue.push({ type: demo, title, duration: OT.num('hold', 30), data: d });
-      if (!busy) next();
+      next();
     }, 400);
   }
 })();

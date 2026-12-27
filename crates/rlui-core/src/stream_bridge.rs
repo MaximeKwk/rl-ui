@@ -306,7 +306,10 @@ struct State {
     version: String,
     sig: String,
     retry: Option<JoinHandle<()>>,
-    timers: Vec<JoinHandle<()>>,
+    /// Retours programmés, un par cible (la scène affichée, ou une source) : une nouvelle action remplace le précédent.
+    timers: HashMap<String, JoinHandle<()>>,
+    /// Changement de scène en attente de retour : (scène de départ, scène temporaire).
+    away: Option<(Value, Value)>,
 }
 
 struct Inner {
@@ -314,6 +317,8 @@ struct Inner {
     tx: UnboundedSender<StreamEvent>,
     st: Mutex<State>,
     ids: AtomicU64,
+    /// Une action à la fois : deux événements rapprochés (overtime puis victoire) ne se mélangent pas.
+    acting: tokio::sync::Mutex<()>,
 }
 
 /// Le pont vers le logiciel de stream.
@@ -402,9 +407,10 @@ impl Inner {
         if let Some(r) = st.retry.take() {
             r.abort();
         }
-        for t in st.timers.drain(..) {
+        for (_, t) in st.timers.drain() {
             t.abort();
         }
+        st.away = None;
         if let Some(d) = st.driver.take() {
             d.close();
         }
@@ -509,7 +515,7 @@ fn on_message(bridge: &Weak<Inner>, d: &Arc<Driver>, s: &Value, text: &str) {
                     if let Some(auth) = msg.get("d").and_then(|x| x.get("authentication")).filter(|a| truthy(Some(a))) {
                         if !truthy(s.get("password")) {
                             if let Some(b) = bridge.upgrade() {
-                                b.fail(d.id, "OBS demande un mot de passe".into());
+                                b.fail(d.id, tr!("s.obsNeedPwd"));
                             }
                             return;
                         }
@@ -567,8 +573,8 @@ fn on_message(bridge: &Weak<Inner>, d: &Arc<Driver>, s: &Value, text: &str) {
 impl StreamBridge {
     pub fn new(get_settings: GetSettings) -> (StreamBridge, UnboundedReceiver<StreamEvent>) {
         let (tx, rx) = unbounded_channel();
-        let st = State { driver: None, state: "off", error: String::new(), version: String::new(), sig: String::new(), retry: None, timers: Vec::new() };
-        (StreamBridge { inner: Arc::new(Inner { get: get_settings, tx, st: Mutex::new(st), ids: AtomicU64::new(0) }) }, rx)
+        let st = State { driver: None, state: "off", error: String::new(), version: String::new(), sig: String::new(), retry: None, timers: HashMap::new(), away: None };
+        (StreamBridge { inner: Arc::new(Inner { get: get_settings, tx, st: Mutex::new(st), ids: AtomicU64::new(0), acting: tokio::sync::Mutex::new(()) }) }, rx)
     }
 
     pub fn status(&self) -> StreamStatus {
@@ -630,14 +636,60 @@ impl StreamBridge {
         self.ready()?.add_browser_source(source).await
     }
 
-    fn later(&self, ms: u64, f: impl std::future::Future<Output = ()> + Send + 'static) {
+    /// Programme `f` dans `ms`, à la place de ce qui était prévu pour cette cible.
+    fn later(&self, key: String, ms: u64, f: impl std::future::Future<Output = ()> + Send + 'static) {
+        let inner = Arc::downgrade(&self.inner);
         let t = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(ms)).await;
+            let Some(inner) = inner.upgrade() else { return };
+            let _turn = inner.acting.lock().await;
             f.await;
         });
         let mut st = lock(&self.inner.st);
-        st.timers.retain(|t| !t.is_finished());
-        st.timers.push(t);
+        st.timers.retain(|_, t| !t.is_finished());
+        if let Some(old) = st.timers.insert(key, t) {
+            old.abort();
+        }
+    }
+
+    /// Annule ce qui était prévu pour cette cible.
+    fn cancel(&self, key: &str) {
+        if let Some(t) = lock(&self.inner.st).timers.remove(key) {
+            t.abort();
+        }
+    }
+
+    /// Affiche une scène, avec retour à celle de départ après `back` ms. Pendant une scène temporaire, la scène de
+    /// départ reste celle d'avant la première action, et le délai repart de la dernière.
+    async fn show_scene(&self, d: &Arc<Driver>, scene: Value, back: Option<u64>) -> Result<(), String> {
+        const KEY: &str = "scene";
+        let cur = d.current_scene().await?;
+        // (scène changée à la main entre-temps : c'est elle, la nouvelle scène de départ)
+        let away = lock(&self.inner.st).away.clone().filter(|(_, temp)| *temp == cur);
+        if away.is_none() && cur == scene {
+            return Ok(());
+        }
+        let home = away.map_or_else(|| cur.clone(), |(home, _)| home);
+        if cur != scene {
+            d.set_scene(&scene).await?;
+        }
+        self.cancel(KEY);
+        let Some(ms) = back.filter(|_| truthy(Some(&home)) && home != scene) else {
+            lock(&self.inner.st).away = None;
+            return Ok(());
+        };
+        lock(&self.inner.st).away = Some((home.clone(), scene.clone()));
+        let (d, weak) = (d.clone(), Arc::downgrade(&self.inner));
+        self.later(KEY.into(), ms, async move {
+            // le streamer a changé de scène lui-même : on ne le ramène pas en arrière
+            if d.current_scene().await.map_or(true, |c| c == scene) {
+                let _ = d.set_scene(&home).await;
+            }
+            if let Some(inner) = weak.upgrade() {
+                lock(&inner.st).away = None;
+            }
+        });
+        Ok(())
     }
 
     /// Déclenche l'action configurée pour un événement (`win`, `loss`, `overtime`, `ot_win`, `ot_loss`, `streak`).
@@ -666,27 +718,22 @@ impl StreamBridge {
             (if n.is_nan() { 0.0 } else { n }).max(0.0) * 1000.0
         };
         let ms = dur as u64;
+        let _turn = self.inner.acting.lock().await;
         let res: Result<bool, String> = async {
             let (scene, source) = (a.get("scene").cloned().unwrap_or(Value::Null), a.get("source").cloned().unwrap_or(Value::Null));
             if jsval::is_str(a.get("type"), "scene") && truthy(Some(&scene)) {
-                let prev = d.current_scene().await?;
-                if jsval::strict_eq(Some(&prev), Some(&scene)) {
-                    return Ok(true);
-                }
-                d.set_scene(&scene).await?;
-                if truthy(a.get("returnBack")) && dur > 0.0 && truthy(Some(&prev)) {
-                    let d = d.clone();
-                    self.later(ms, async move {
-                        let _ = d.set_scene(&prev).await;
-                    });
-                }
+                let back = (truthy(a.get("returnBack")) && dur > 0.0).then_some(ms);
+                self.show_scene(&d, scene, back).await?;
                 return Ok(true);
             }
             if jsval::is_str(a.get("type"), "source") && truthy(Some(&scene)) && truthy(Some(&source)) {
                 d.set_source_visible(&scene, &source, true).await?;
+                // source déjà affichée par un autre événement : la durée repart de maintenant
+                let key = jsval::stringify(&json!([scene, source]));
+                self.cancel(&key);
                 if dur > 0.0 {
                     let d = d.clone();
-                    self.later(ms, async move {
+                    self.later(key, ms, async move {
                         let _ = d.set_source_visible(&scene, &source, false).await;
                     });
                 }
@@ -956,6 +1003,45 @@ mod tests {
         let list = b.list_scenes().await.unwrap();
         let names: Vec<&str> = list["scenes"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["Jeu", "Victoire"]);
+        b.stop();
+    }
+
+    #[tokio::test]
+    async fn actions_rapprochees_reviennent_a_la_bonne_scene() {
+        set_thread_lang(Some(Lang::En));
+        let (port, fake) = fake_obs("").await;
+        fake.lock().unwrap().items.insert("Overtime".into(), vec![]);
+        let s = settings(json!({ "port": port }));
+        let scene = |n: &str| json!({ "type": "scene", "scene": n, "source": "", "duration": 0.4, "returnBack": true });
+        set_action(&s, "overtime", scene("Overtime"));
+        set_action(&s, "win", scene("Victoire"));
+        set_action(&s, "streak", json!({ "type": "source", "scene": "Jeu", "source": "Cam hype", "duration": 0.4, "returnBack": true }));
+        let (b, _rx) = bridge(&s);
+        b.apply();
+        assert!(wait_for(|| b.status().state == "connected").await);
+        let now = || fake.lock().unwrap().scene.clone();
+        // victoire pendant la scène d'overtime : retour à la scène de jeu, une seule fois, après la dernière action
+        assert!(b.trigger("overtime").await);
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert!(b.trigger("win").await);
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(now(), "Victoire", "le retour de l'overtime ne coupe pas la victoire");
+        assert!(wait_for(|| now() == "Jeu").await);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(now(), "Jeu");
+        // scène changée à la main pendant l'action : on n'y touche plus
+        assert!(b.trigger("win").await);
+        fake.lock().unwrap().scene = "Pause".into();
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(now(), "Pause");
+        // source réaffichée avant d'être masquée : la durée repart
+        let visible = || fake.lock().unwrap().items["Jeu"][0].2;
+        assert!(b.trigger("streak").await);
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert!(b.trigger("streak").await);
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert!(visible());
+        assert!(wait_for(|| !visible()).await);
         b.stop();
     }
 

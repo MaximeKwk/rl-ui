@@ -480,6 +480,21 @@ fn read_patiently(f: &Path) -> std::io::Result<Vec<u8>> {
     }
 }
 
+/// Remplace un fichier d'un coup : une écriture ratée laisse l'ancien contenu en place.
+pub(crate) fn write_atomic(f: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = f.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut tmp = f.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    let r = write_synced(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, f));
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
 /// Écrit et attend que le contenu soit vraiment sur le disque : une coupure de courant juste après le
 /// renommage ne laisse pas un fichier vide.
 fn write_synced(f: &Path, bytes: &[u8]) -> std::io::Result<()> {
