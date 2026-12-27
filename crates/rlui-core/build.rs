@@ -1,6 +1,7 @@
 // Textes FR / EN : la source unique reste web/shared/i18n.js (servi tel quel aux pages web).
 // Ce script lit ses deux dictionnaires (`const en = {…}` et `const fr = {…}`) et en fait des tables Rust
-// triées, cherchées par dichotomie à l'exécution. Une syntaxe inattendue arrête le build : rien n'est perdu en silence.
+// triées, cherchées par dichotomie à l'exécution. L'anglais des clés `h.*` n'est pas dans ce fichier : c'est le texte
+// déjà écrit dans web/dashboard/index.html (`data-i18n`), lu ici aussi pour l'application native. Une syntaxe inattendue arrête le build : rien n'est perdu en silence.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -12,9 +13,14 @@ fn main() {
     let src = manifest.join("../../web/shared/i18n.js");
     println!("cargo:rerun-if-changed={}", src.display());
     let text = fs::read_to_string(&src).expect("lecture de web/shared/i18n.js");
-    let en = parse_dict(&text, "const en = {");
+    let mut en = parse_dict(&text, "const en = {");
     let fr = parse_dict(&text, "const fr = {");
     assert!(en.len() > 100 && fr.len() > 100, "dictionnaires i18n trop courts");
+    let page = manifest.join("../../web/dashboard/index.html");
+    println!("cargo:rerun-if-changed={}", page.display());
+    for (k, v) in parse_html(&fs::read_to_string(&page).expect("lecture de web/dashboard/index.html")) {
+        en.entry(k).or_insert(v);
+    }
     let mut out = String::new();
     emit(&mut out, "EN", &en);
     emit(&mut out, "FR", &fr);
@@ -27,6 +33,38 @@ fn emit(out: &mut String, name: &str, dict: &BTreeMap<String, String>) {
         out.push_str(&format!("    ({k:?}, {v:?}),\n"));
     }
     out.push_str("];\n");
+}
+
+// Textes anglais d'une page : le contenu des éléments `data-i18n` et les attributs traduits (`data-i18n-title`…).
+fn parse_html(html: &str) -> Vec<(String, String)> {
+    const ATTRS: [(&str, &str); 4] = [("data-i18n-title", "title"), ("data-i18n-ph", "placeholder"), ("data-i18n-aria", "aria-label"), ("data-i18n-tip", "data-tip")];
+    let mut out = Vec::new();
+    for (at, _) in html.match_indices("data-i18n") {
+        // la balise ouvrante qui porte l'attribut
+        let (Some(open), Some(end)) = (html[..at].rfind('<'), html[at..].find('>').map(|e| at + e)) else { continue };
+        let tag = &html[open + 1..end];
+        let name = tag.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("");
+        let attr = |a: &str| tag.split_once(&format!(" {a}=\"")).and_then(|(_, r)| r.split_once('"')).map(|(v, _)| v.to_owned());
+        if html[at..].starts_with("data-i18n=") {
+            let Some(key) = attr("data-i18n") else { continue };
+            // jusqu'à la balise fermante du même niveau
+            let (mut pos, mut depth) = (end + 1, 1);
+            while depth > 0 {
+                let close = html[pos..].find(&format!("</{name}>")).map(|p| pos + p).unwrap_or_else(|| panic!("<{name}> non fermé pour {key}"));
+                let nested = html[pos..close].matches(&format!("<{name}")).count();
+                depth = depth + nested - 1;
+                if depth == 0 {
+                    out.push((key.clone(), html[end + 1..close].split_whitespace().collect::<Vec<_>>().join(" ")));
+                }
+                pos = close + 1;
+            }
+        } else if let Some((data, target)) = ATTRS.iter().find(|(d, _)| html[at..].starts_with(&format!("{d}=")))
+            && let (Some(key), Some(text)) = (attr(data), attr(target))
+        {
+            out.push((key, text));
+        }
+    }
+    out
 }
 
 // Objet littéral JS : clés entre guillemets ou identifiants, valeurs = chaînes simples, commentaires // et /* */.

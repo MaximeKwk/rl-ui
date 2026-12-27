@@ -181,6 +181,17 @@ macro_rules! tr {
 mod tests {
     use super::*;
 
+    /// Les textes de l'interface (`h.*`) existent en anglais aussi : ils viennent de la page web.
+    #[test]
+    fn interface_en_anglais() {
+        assert_eq!(raw(Lang::En, "h.nav.home"), "Home");
+        assert_eq!(raw(Lang::En, "h.addWin"), "Add a win");
+        assert_eq!(raw(Lang::En, "h.search.ph"), "Search settings");
+        for key in ["h.sess.title", "h.newSession", "h.ov.title", "h.st.title", "h.dg.title", "h.set.sub", "h.tip.stMmr"] {
+            assert_ne!(raw(Lang::En, key), key);
+        }
+    }
+
     #[test]
     fn dictionnaires_tires_de_i18n_js() {
         assert_eq!(raw(Lang::En, "lbl.w"), "W");
