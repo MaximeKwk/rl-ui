@@ -49,6 +49,14 @@ pub fn fr() -> bool {
 /// Textes de l'application native seulement (page En jeu, captures…) : anglais / français.
 pub fn n(key: &str) -> &str {
     let (en, fr_) = match key {
+        "home.welcome" => ("Welcome back,", "Bon retour,"),
+        "home.form" => ("Last matches", "Dernières parties"),
+        "home.moreActions" => ("More", "Plus d'actions"),
+        "home.byTime" => ("Activity by time", "Activité par heure"),
+        "home.less" => ("Less", "Moins"),
+        "home.more" => ("More", "Plus"),
+        "home.month" => ("30 days", "30 jours"),
+        "home.key" => ("This session", "Cette session"),
         "nav.ingame" => ("In game", "En jeu"),
         "disc.ingame" => ("Your counter right over Rocket League, without OBS.", "Ton compteur directement par-dessus Rocket League, sans OBS."),
         "ig.title" => ("In-game overlay", "Overlay en jeu"),
@@ -164,22 +172,31 @@ pub fn ago(ts: i64) -> String {
     }
 }
 
+/// Jours de la semaine abrégés, à partir de dimanche.
+pub const WEEKDAYS_FR: [&str; 7] = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+pub const WEEKDAYS_EN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/// Jour de la semaine (0 : dimanche) et heure locale d'une date.
+pub fn weekday_hour(ts: i64) -> (usize, usize) {
+    let l = rlui_core::util::local_ms(ts);
+    // 1er janvier 1970 : un jeudi
+    ((l.div_euclid(86_400_000) + 4).rem_euclid(7) as usize, (l.rem_euclid(86_400_000) / 3_600_000) as usize)
+}
+
 /// Jour court, comme `toLocaleDateString` du tableau de bord web : « lun. 7 déc. » / « Mon, Dec 7 »
 /// (l'année est ajoutée si ce n'est pas l'année en cours).
 pub fn day(ts: i64, weekday: bool) -> String {
-    const WD_FR: [&str; 7] = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
-    const WD_EN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const MO_FR: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const MO_EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let days = rlui_core::util::local_ms(ts).div_euclid(86_400_000);
     let (y, m, d) = rlui_core::util::civil_from_days(days);
     let (ny, _, _) = rlui_core::util::civil_from_days(rlui_core::util::local_ms(now()).div_euclid(86_400_000));
-    let wd = (days + 4).rem_euclid(7) as usize; // 1er janvier 1970 : un jeudi
+    let (wd, _) = weekday_hour(ts);
     let mi = (m as usize).saturating_sub(1).min(11);
     if fr() {
         let mut s = format!("{d} {}", MO_FR[mi]);
         if weekday {
-            s = format!("{} {s}", WD_FR[wd]);
+            s = format!("{} {s}", WEEKDAYS_FR[wd]);
         }
         if y != ny {
             s.push_str(&format!(" {y}"));
@@ -188,7 +205,7 @@ pub fn day(ts: i64, weekday: bool) -> String {
     } else {
         let mut s = format!("{} {d}", MO_EN[mi]);
         if weekday {
-            s = format!("{}, {s}", WD_EN[wd]);
+            s = format!("{}, {s}", WEEKDAYS_EN[wd]);
         }
         if y != ny {
             s.push_str(&format!(", {y}"));

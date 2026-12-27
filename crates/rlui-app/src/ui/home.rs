@@ -1,18 +1,38 @@
-//! Page Accueil : score de la session, partie en direct, premiers pas, avis du diagnostic, parties de la session.
+//! Page Accueil : bilan de la session, partie en direct, courbe du MMR, activité par heure, dernières parties,
+//! premiers pas et avis du diagnostic.
 
-use super::style::{DISPLAY_BOLD, SEMI, family, pal};
+use super::style::{self, DISPLAY_BOLD, SEMI, family, pal};
 use super::text::{self, n};
-use super::widgets::{self as w, card, card_head, muted, small};
-use super::{App, Page, page_head};
-use eframe::egui::{self, Align, Color32, CornerRadius, Layout, RichText, Sense, Stroke, Ui, vec2};
+use super::widgets::{self as w, Icon, card, card_head, muted, small};
+use super::{App, Page};
+use eframe::egui::{self, Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, Sense, Shape, Stroke, Ui, pos2, vec2};
 use rlui_core::util::JsonExt;
 use serde_json::Value;
 
+/// Parties par tranche de quatre heures (de 8 h à 8 h) et par jour (de lundi à dimanche) : jouées, gagnées.
+type Heat = [[(u32, u32); 7]; 6];
+
+/// Données de l'accueil tirées de l'historique, recalculées quand une partie change (pas à chaque image).
+#[derive(Default)]
+pub struct State {
+    key: Option<String>,
+    heat: Heat,
+    mmr: Value,
+}
+
+/// Dernières parties montrées sur l'accueil (toutes sont dans Stats).
+const RECENT: usize = 6;
+
 /// Deux colonnes côte à côte (empilées si la fenêtre est étroite).
 pub(super) fn two_cols(app: &mut App, ui: &mut Ui, ratio: f32, left: impl FnOnce(&mut App, &mut Ui), right: impl FnOnce(&mut App, &mut Ui)) {
+    two_cols_from(app, ui, 880.0, ratio, left, right);
+}
+
+/// [`two_cols`], empilées sous la largeur `min`.
+fn two_cols_from(app: &mut App, ui: &mut Ui, min: f32, ratio: f32, left: impl FnOnce(&mut App, &mut Ui), right: impl FnOnce(&mut App, &mut Ui)) {
     let gap = 16.0;
     let width = ui.available_width();
-    if width < 760.0 {
+    if width < min {
         left(app, ui);
         ui.add_space(gap);
         right(app, ui);
@@ -24,13 +44,52 @@ pub(super) fn two_cols(app: &mut App, ui: &mut Ui, ratio: f32, left: impl FnOnce
         ui.spacing_mut().item_spacing.x = gap;
         ui.allocate_ui_with_layout(vec2(lw, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(lw);
+            ui.spacing_mut().item_spacing.x = 8.0;
             left(app, ui);
         });
         ui.allocate_ui_with_layout(vec2(rw, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(rw);
+            ui.spacing_mut().item_spacing.x = 8.0;
             right(app, ui);
         });
     });
+}
+
+/// Trois colonnes de même largeur (empilées si la fenêtre est étroite).
+fn three_cols(app: &mut App, ui: &mut Ui, cols: [fn(&mut App, &mut Ui); 3]) {
+    let gap = 14.0;
+    let width = ui.available_width();
+    if width < 800.0 {
+        for (i, col) in cols.into_iter().enumerate() {
+            if i > 0 {
+                ui.add_space(gap);
+            }
+            col(app, ui);
+        }
+        return;
+    }
+    let cw = ((width - gap * 2.0) / 3.0).floor();
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for col in cols {
+            ui.allocate_ui_with_layout(vec2(cw, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(cw);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                col(app, ui);
+            });
+        }
+    });
+}
+
+/// Titre de carte avec une icône au trait.
+fn icon_head(ui: &mut Ui, icon: Icon, title: &str, right: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
+        w::icon(ui.painter(), icon, r.center(), pal().text);
+        ui.label(w::h3(title));
+        ui.with_layout(Layout::right_to_left(Align::Center), right);
+    });
+    ui.add_space(6.0);
 }
 
 /// `1:23`, `+0:42` en prolongation.
@@ -58,24 +117,9 @@ pub(super) fn mmr_delta(ui: &mut Ui, delta: f64, approx: bool, size: f32) {
 
 impl App {
     pub(super) fn home(&mut self, ui: &mut Ui) {
+        self.home_data();
         let s = self.p["session"].clone();
-        let started = s["startedAt"].as_i64().unwrap_or(0);
-        let mut sub = tx!("d.since", d = lower_first(&text::date(started)));
-        if let Some(t) = s["timePlayedSec"].as_f64().filter(|t| *t > 0.0) {
-            sub.push_str(&format!(" · {}", tx!("d.played", t = text::dur(t))));
-        }
-        let mut undo = false;
-        let mut new_session = false;
-        page_head(ui, &tx!("h.sess.title"), &sub, |ui| {
-            new_session = w::primary(ui, &tx!("h.newSession")).clicked();
-            undo = w::button(ui, &tx!("h.undo")).clicked();
-        });
-        if undo {
-            let r = self.act("undo");
-            if r.get("ok") == Some(&Value::Bool(false)) && r.get("error").is_none() {
-                self.toast_err(tx!("d.nothing"));
-            }
-        }
+        let new_session = self.home_head(ui, &s);
         if new_session {
             self.ask(tx!("d.newSessionQ"), String::new(), tx!("d.newSession"), false, |app| {
                 app.act("new-session");
@@ -87,152 +131,196 @@ impl App {
         self.notice_card(ui);
         self.identity_card(ui);
 
-        two_cols(
-            self,
-            ui,
-            0.56,
-            |app, ui| app.score_card(ui, &s),
-            |app, ui| {
-                app.live_card(ui);
-                ui.add_space(16.0);
-                app.stream_card(ui);
-            },
-        );
-        ui.add_space(16.0);
-        self.session_list(ui);
+        self.hero(ui, &s);
+        ui.add_space(20.0);
+        // pendant une partie (ou juste après), elle passe en premier
+        let live = self.d["live"].truthy_at("inMatch") || self.d["live"].truthy_at("ended");
+        if live {
+            two_cols_from(self, ui, 760.0, 0.62, |app, ui| app.live_card(ui), |app, ui| app.stream_card(ui));
+            ui.add_space(14.0);
+        }
+        three_cols(self, ui, [App::mmr_card, App::heat_card, App::recent_card]);
+        if !live {
+            ui.add_space(14.0);
+            two_cols_from(self, ui, 760.0, 0.62, |app, ui| app.live_card(ui), |app, ui| app.stream_card(ui));
+        }
     }
 
-    // ------------------------------------------------------------ score
-
-    fn score_card(&mut self, ui: &mut Ui, s: &Value) {
+    /// « Bon retour, <compte> » et « Nouvelle session » ; rend vrai si une nouvelle session est demandée.
+    fn home_head(&mut self, ui: &mut Ui, s: &Value) -> bool {
         let p = pal();
-        card(ui, |ui| {
-            let half = (ui.available_width() - 17.0) / 2.0;
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                for win in [true, false] {
-                    ui.allocate_ui_with_layout(vec2(half, 0.0), Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(half);
-                        let n = s[if win { "wins" } else { "losses" }].as_i64().unwrap_or(0);
-                        ui.label(w::num(n.to_string(), 64.0).color(if win { p.win } else { p.loss }));
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(tx!(if win { "h.wins" } else { "h.losses" })).family(family(SEMI)).color(p.muted));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.add_space(14.0);
-                                let (add, rm) = if win { ("win", "remove-win") } else { ("loss", "remove-loss") };
-                                if w::icon_button(ui, "+", &tx!(if win { "h.addWin" } else { "h.addLoss" })).clicked() {
-                                    self.act(add);
-                                }
-                                if w::icon_button(ui, "−", &tx!(if win { "h.removeWin" } else { "h.removeLoss" })).clicked() {
-                                    let r = self.act(rm);
-                                    if r.get("ok") == Some(&Value::Bool(false)) {
-                                        self.toast_err(tx!("d.nothing"));
-                                    }
-                                }
-                            });
-                        });
+        let mut sub = format!("{} · {}", tx!("h.sess.title"), tx!("d.since", d = lower_first(&text::date(s["startedAt"].as_i64().unwrap_or(0)))));
+        if let Some(t) = s["timePlayedSec"].as_f64().filter(|t| *t > 0.0) {
+            sub.push_str(&format!(" · {}", tx!("d.played", t = text::dur(t))));
+        }
+        let name = self.d.str_at("status.account.name").to_owned();
+        let mut new_session = false;
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing = vec2(9.0, 2.0);
+                if name.is_empty() {
+                    ui.label(w::h2(tx!("h.sess.title")).size(34.0));
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label(w::h2(n("home.welcome")).size(34.0));
+                        ui.label(w::h2(&name).size(34.0).color(p.muted));
                     });
-                    if win {
-                        let (rect, _) = ui.allocate_exact_size(vec2(17.0, 100.0), Sense::hover());
-                        ui.painter().vline(rect.center().x, rect.y_range().shrink(10.0), Stroke::new(1.0, p.line));
+                }
+                ui.label(muted(sub));
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| new_session = w::button(ui, &tx!("h.newSession")).clicked());
+        });
+        ui.add_space(18.0);
+        new_session
+    }
+
+    /// Relit la courbe du MMR et l'activité quand la liste des parties a changé.
+    fn home_data(&mut self) {
+        let list = &self.d["sessionMatches"];
+        let key = format!("{} {} {}", self.d["allTime"]["played"], list.as_array().map_or(0, Vec::len), list.get(0).unwrap_or(&Value::Null));
+        if self.home.key.as_ref() == Some(&key) {
+            return;
+        }
+        let since = text::now() - 30 * 86_400_000;
+        let (mmr, heat) = self.engine.with(|c| {
+            let played = c.store.data.matches.iter().filter(|m| m.ended_at >= since).map(|m| (m.ended_at, m.is_win()));
+            (c.mmr_series("30d"), heat_of(played.map(|(at, win)| (text::weekday_hour(at), win))))
+        });
+        self.home = State { key: Some(key), heat, mmr };
+    }
+
+    // ------------------------------------------------------------ bilan de la session
+
+    /// Le bilan en grand à gauche, posé sur le fond ; à droite, winrate, série et prolongations en barres.
+    fn hero(&mut self, ui: &mut Ui, s: &Value) {
+        two_cols_from(self, ui, 760.0, 0.32, |app, ui| app.record(ui, s), |_, ui| session_bars(ui, s));
+    }
+
+    fn record(&mut self, ui: &mut Ui, s: &Value) {
+        let p = pal();
+        let (wins, losses) = (s["wins"].as_i64().unwrap_or(0), s["losses"].as_i64().unwrap_or(0));
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.label(RichText::new(tx!("d.st.record")).size(15.0).color(p.muted));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.label(w::num(wins.to_string(), 58.0)).on_hover_text(tx!("h.wins"));
+            ui.label(w::num("–", 44.0).color(p.faint));
+            ui.label(w::num(losses.to_string(), 58.0).color(p.muted)).on_hover_text(tx!("h.losses"));
+            let mm = &s["mmr"]["primary"];
+            if mm.is_object() {
+                ui.add_space(6.0);
+                let tip = tx!("d.mmrTip", name = mm.str_at("name"));
+                ui.scope(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    mmr_delta(ui, mm["delta"].as_f64().unwrap_or(0.0), mm.truthy_at("approx"), 14.0);
+                    ui.label(small("MMR"));
+                })
+                .response
+                .on_hover_text(tip);
+            }
+        });
+        let n_of = |k: &str| s[k].as_i64().unwrap_or(0).to_string();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.label(small(tx!("h.gas")));
+            ui.label(RichText::new([n_of("myGoals"), n_of("myAssists"), n_of("mySaves")].join(" · ")).size(12.5).family(family(SEMI)));
+        });
+        ui.add_space(12.0);
+        let mut act = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if w::primary(ui, &format!("+1 {}", tx!("type.win").to_lowercase())).on_hover_text(tx!("h.addWin")).clicked() {
+                act = Some("win");
+            }
+            if w::primary(ui, &format!("+1 {}", tx!("type.loss").to_lowercase())).on_hover_text(tx!("h.addLoss")).clicked() {
+                act = Some("loss");
+            }
+            if w::round_icon(ui, Icon::Undo, 32.0, false, &tx!("h.undo")).clicked() {
+                act = Some("undo");
+            }
+            let more = w::round_icon(ui, Icon::More, 32.0, false, n("home.moreActions"));
+            egui::Popup::menu(&more).show(|ui| {
+                for (key, name) in [("h.removeWin", "remove-win"), ("h.removeLoss", "remove-loss")] {
+                    if ui.button(tx!(key)).clicked() {
+                        act = Some(name);
                     }
                 }
-            });
-            ui.add_space(10.0);
-
-            // barre victoires / défaites
-            let (wins, losses) = (s["wins"].as_f64().unwrap_or(0.0), s["losses"].as_f64().unwrap_or(0.0));
-            let played = s["played"].as_f64().unwrap_or(0.0);
-            ui.horizontal(|ui| {
-                let bw = ui.available_width() - 150.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(bw, 8.0), Sense::hover());
-                ui.painter().rect_filled(rect, CornerRadius::same(4), p.well);
-                if played > 0.0 {
-                    let split = rect.left() + rect.width() * (wins / (wins + losses).max(1.0)) as f32;
-                    let mut wr = rect;
-                    wr.set_right(split);
-                    let mut lr = rect;
-                    lr.set_left(split);
-                    ui.painter().rect_filled(wr, CornerRadius { nw: 4, sw: 4, ne: 0, se: 0 }, p.win);
-                    ui.painter().rect_filled(lr, CornerRadius { nw: 0, sw: 0, ne: 4, se: 4 }, p.loss);
-                }
-                ui.add_space(8.0);
-                let wr = if played > 0.0 { format!("{}%", rlui_core::util::js_num_str(s["winRate"].as_f64().unwrap_or(0.0))) } else { "—".into() };
-                ui.label(w::num(wr, 15.0));
-                ui.label(muted("winrate"));
-            });
-            ui.add_space(6.0);
-
-            // dernières parties
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                let last = s["last"].as_array().cloned().unwrap_or_default();
-                if last.is_empty() {
-                    ui.label(small(tx!("d.noMatchYet")));
-                }
-                for r in last.iter().skip(last.len().saturating_sub(20)) {
-                    let win = r.str_at("result") == "W" || r.as_str() == Some("W");
-                    let ot = r.truthy_at("ot") || r.truthy_at("overtime");
-                    w::result_pill(ui, win, ot);
-                }
-            });
-            ui.add_space(12.0);
-
-            // chiffres clés
-            let streak = s["streak"].as_i64().unwrap_or(0);
-            let streak_txt = if streak > 0 {
-                text::tn("d.nWins", streak as f64)
-            } else if streak < 0 {
-                text::tn("d.nLosses", (-streak) as f64)
-            } else {
-                "—".into()
-            };
-            let streak_color = if streak > 0 {
-                p.win
-            } else if streak < 0 {
-                p.loss
-            } else {
-                p.text
-            };
-            let kpis: [(String, String, Color32); 5] = [
-                (tx!("h.streak"), streak_txt, streak_color),
-                (tx!("h.best"), s["bestWinStreak"].as_i64().unwrap_or(0).to_string(), p.text),
-                (tx!("h.otwl"), format!("{}-{}", s["otWins"].as_i64().unwrap_or(0), s["otLosses"].as_i64().unwrap_or(0)), p.ot),
-                ("MVP".into(), s["mvps"].as_i64().unwrap_or(0).to_string(), p.text),
-                (tx!("h.gas"), format!("{} · {} · {}", s["myGoals"].as_i64().unwrap_or(0), s["myAssists"].as_i64().unwrap_or(0), s["mySaves"].as_i64().unwrap_or(0)), p.text),
-            ];
-            let col = (ui.available_width() - 16.0) / 3.0;
-            egui::Grid::new("kpis").num_columns(3).min_col_width(col).max_col_width(col).spacing(vec2(8.0, 12.0)).show(ui, |ui| {
-                for (i, (k, v, c)) in kpis.iter().enumerate() {
-                    kpi(ui, k, |ui| {
-                        ui.label(RichText::new(v).size(15.0).family(family(SEMI)).color(*c));
-                    });
-                    if i == 2 {
-                        ui.end_row();
-                    }
-                }
-                let mm = &s["mmr"]["primary"];
-                kpi(ui, "MMR", |ui| {
-                    if mm.is_object() {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 5.0;
-                            if let Some(c) = mm["current"].as_f64() {
-                                ui.label(RichText::new(rlui_core::util::js_num_str(c.round())).size(15.0).family(family(SEMI)));
-                            }
-                            let d = mm["delta"].as_f64().unwrap_or(0.0);
-                            if d.round() != 0.0 || mm["current"].is_null() {
-                                mmr_delta(ui, d, mm.truthy_at("approx"), 14.0);
-                            }
-                        })
-                        .response
-                        .on_hover_text(tx!("d.mmrTip", name = mm.str_at("name")));
-                    } else {
-                        ui.label(RichText::new("—").size(15.0).family(family(SEMI)));
-                    }
-                });
-                ui.end_row();
             });
         });
+        if let Some(name) = act {
+            let r = self.act(name);
+            if r.get("ok") == Some(&Value::Bool(false)) && r.get("error").is_none() {
+                self.toast_err(tx!("d.nothing"));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ MMR, activité, dernières parties
+
+    fn mmr_card(&mut self, ui: &mut Ui) {
+        // la courbe du mode de la session, sinon la première
+        let playlist = &self.p["session"]["mmr"]["primary"]["playlist"];
+        let series = self.home.mmr["series"].as_array().and_then(|l| l.iter().find(|s| s["playlist"] == *playlist).or(l.first())).cloned().unwrap_or(Value::Null);
+        let mut open = false;
+        card(ui, |ui| {
+            ui.set_min_height(CARD_H);
+            icon_head(ui, Icon::Curve, "MMR", |ui| open = w::link(ui, &tx!("h.nav.history")).clicked());
+            let pts = series["points"].as_array().cloned().unwrap_or_default();
+            if pts.len() < 2 {
+                ui.label(muted(tx!("d.st.mmrEmpty")));
+                return;
+            }
+            ui.horizontal(|ui| {
+                ui.label(w::num(text::num(series["current"].as_f64().unwrap_or(f64::NAN), 0), 26.0));
+                mmr_delta(ui, series["delta"].as_f64().unwrap_or(0.0), false, 13.0);
+            });
+            ui.add(egui::Label::new(small(format!("{} · {}", series.str_at("name"), n("home.month")))).truncate());
+            ui.add_space(4.0);
+            super::stats::mmr_chart(ui, &pts, (ui.min_rect().top() + CARD_H - ui.cursor().top()).max(120.0));
+        });
+        if open {
+            self.stats.tab = super::stats::Tab::Overview;
+            self.go(Page::Stats);
+        }
+    }
+
+    fn heat_card(&mut self, ui: &mut Ui) {
+        let heat = self.home.heat;
+        card(ui, |ui| {
+            ui.set_min_height(CARD_H);
+            icon_head(ui, Icon::Clock, n("home.byTime"), |ui| {
+                ui.label(small(n("home.month")));
+            });
+            heat_map(ui, &heat);
+        });
+    }
+
+    fn recent_card(&mut self, ui: &mut Ui) {
+        let list = self.d["sessionMatches"].as_array().cloned().unwrap_or_default();
+        let mut del = None;
+        let mut recap = false;
+        card(ui, |ui| {
+            ui.set_min_height(CARD_H);
+            icon_head(ui, Icon::List, n("home.form"), |ui| {
+                recap = w::link(ui, &if list.len() > RECENT { text::tn("d.nMatches", list.len() as f64) } else { tx!("h.nav.history") }).on_hover_text(tx!("h.home.recap")).clicked();
+            });
+            if list.is_empty() {
+                w::empty(ui, &tx!("d.sessEmpty"));
+            }
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for m in list.iter().take(RECENT) {
+                if let Some(id) = self.match_row(ui, m) {
+                    del = Some(id);
+                }
+            }
+        });
+        if recap {
+            self.stats.tab = super::stats::Tab::Sessions;
+            self.go(Page::Stats);
+        }
+        if let Some(id) = del {
+            self.ask_delete_match(id);
+        }
     }
 
     // ------------------------------------------------------------ partie en direct
@@ -285,7 +373,7 @@ impl App {
             let my_team = l["myTeam"].as_i64();
             let ot = l.truthy_at("overtime");
             let cw = ui.available_width();
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 let side = (cw - 110.0) / 2.0;
                 for (num, t) in [(0, &t0), (1, &t1)] {
                     if num == 1 {
@@ -315,12 +403,13 @@ impl App {
             ui.add_space(6.0);
             // joueurs
             let players = l["players"].as_array().cloned().unwrap_or_default();
-            let half = (ui.available_width() - 12.0) / 2.0;
+            let half = (ui.available_width() - 32.0) / 2.0;
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 32.0;
                 for num in [0, 1] {
                     ui.allocate_ui_with_layout(vec2(half, 0.0), Layout::top_down(Align::Min), |ui| {
                         ui.set_width(half);
-                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.spacing_mut().item_spacing = vec2(8.0, 3.0);
                         for pl in players.iter().filter(|pl| pl["team"].as_i64() == Some(num)) {
                             ui.horizontal(|ui| {
                                 let me = pl.truthy_at("isMe");
@@ -445,7 +534,10 @@ impl App {
                 }
                 ui.label(small(tx!("d.stepsCount", n = 3 - todo.len(), t = 3)));
             });
-            for (i, (label, done, _)) in steps.iter().enumerate() {
+            // côte à côte quand il y a la place, sinon l'une sous l'autre
+            let cols = if ui.available_width() >= 760.0 { 3 } else { 1 };
+            let mut step = |ui: &mut Ui, i: usize| {
+                let (label, done, _) = &steps[i];
                 ui.horizontal_top(|ui| {
                     let (rect, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
                     let now = i == next;
@@ -484,7 +576,14 @@ impl App {
                         }
                     });
                 });
-                ui.add_space(4.0);
+            };
+            if cols == 3 {
+                ui.columns(3, |c| c.iter_mut().enumerate().for_each(|(i, ui)| step(ui, i)));
+            } else {
+                for i in 0..3 {
+                    step(ui, i);
+                    ui.add_space(4.0);
+                }
             }
         });
         ui.add_space(16.0);
@@ -605,37 +704,6 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ parties de la session
-
-    fn session_list(&mut self, ui: &mut Ui) {
-        let list = self.d["sessionMatches"].as_array().cloned().unwrap_or_default();
-        let mut del = None;
-        let mut recap = false;
-        card(ui, |ui| {
-            card_head(ui, &tx!("h.sessMatches"), |ui| {
-                recap = w::link(ui, &tx!("h.home.recap")).clicked();
-                if !list.is_empty() {
-                    ui.label(small(text::tn("d.nMatches", list.len() as f64)));
-                }
-            });
-            if list.is_empty() {
-                w::empty(ui, &tx!("d.sessEmpty"));
-            }
-            for m in &list {
-                if let Some(id) = self.match_row(ui, m) {
-                    del = Some(id);
-                }
-            }
-        });
-        if recap {
-            self.stats.tab = super::stats::Tab::Sessions;
-            self.go(Page::Stats);
-        }
-        if let Some(id) = del {
-            self.ask_delete_match(id);
-        }
-    }
-
     pub(super) fn ask_delete_match(&mut self, id: String) {
         self.ask(tx!("d.deleteMatchQ"), String::new(), tx!("d.delete"), true, move |app| {
             app.engine.with(|c| c.delete_match(&id));
@@ -643,64 +711,68 @@ impl App {
         });
     }
 
-    /// Une partie (résultat, mode, score, MMR, heure, ×) ; rend l'identifiant si « supprimer » est cliqué.
-    pub(super) fn match_row(&mut self, ui: &mut Ui, m: &Value) -> Option<String> {
+    /// Une partie (résultat, mode, heure, score, MMR, ×) ; rend l'identifiant si « supprimer » est cliqué.
+    fn match_row(&mut self, ui: &mut Ui, m: &Value) -> Option<String> {
         let p = pal();
         let mut del = None;
-        w::row_line(ui);
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let win = m.str_at("result") == "W";
-            w::result_pill(ui, win, m.truthy_at("overtime")).on_hover_text(if m.truthy_at("manual") { tx!("manual") } else { score_of(m) });
-            ui.add_space(4.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.label(RichText::new(m.str_at("playlistName")).family(family(SEMI)).size(13.0));
-                    if m.truthy_at("overtime") {
-                        w::tag(ui, "OT", p.ot);
-                    }
-                    if m.truthy_at("mvp") {
-                        w::tag(ui, "MVP", p.accent_text);
-                    }
-                    if m.truthy_at("abandon") {
-                        w::tag(ui, &tx!("d.tagAbandon"), p.muted);
-                    }
-                });
-                let mut sub = m.str_at("arena").to_owned();
-                if m["me"].is_object() {
-                    if !sub.is_empty() {
-                        sub.push_str(" · ");
-                    }
-                    sub.push_str(&format!("{}, {}", text::tn("d.goals", m["me"]["goals"].as_f64().unwrap_or(0.0)), text::tn("d.saves", m["me"]["saves"].as_f64().unwrap_or(0.0))));
-                }
-                if !sub.is_empty() {
-                    ui.label(small(sub));
-                }
+        let h = 44.0;
+        let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(Layout::left_to_right(Align::Center)));
+        let win = m.str_at("result") == "W";
+        w::result_pill(&mut ui, win, m.truthy_at("overtime")).on_hover_text(if m.truthy_at("manual") { tx!("manual") } else { score_of(m) });
+        // à droite d'abord : le texte de gauche prend la place qui reste
+        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center)));
+        right.spacing_mut().item_spacing.x = 8.0;
+        let x = egui::Button::new(RichText::new("×").size(15.0).color(p.faint)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(vec2(20.0, 22.0));
+        right.spacing_mut().button_padding = vec2(4.0, 0.0);
+        if right.add(x).on_hover_text(tx!("d.delete")).clicked() {
+            del = Some(m.str_at("id").to_owned());
+        }
+        if let Some(d) = m["mmr"]["delta"].as_f64().filter(|d| d.is_finite()) {
+            let st = m.str_at("mmr.status");
+            let tip = tx!(match st {
+                "exact" => "d.mmrExact",
+                "grouped" => "d.mmrGrouped",
+                _ => "d.mmrEst",
             });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let x = egui::Button::new(RichText::new("×").size(15.0).color(p.faint)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(vec2(22.0, 22.0));
-                if ui.add(x).on_hover_text(tx!("d.delete")).clicked() {
-                    del = Some(m.str_at("id").to_owned());
-                }
-                ui.label(small(text::hour(m["endedAt"].as_i64().unwrap_or(0))));
-                ui.add_space(12.0);
-                if let Some(d) = m["mmr"]["delta"].as_f64().filter(|d| d.is_finite()) {
-                    let st = m.str_at("mmr.status");
-                    let tip = tx!(match st {
-                        "exact" => "d.mmrExact",
-                        "grouped" => "d.mmrGrouped",
-                        _ => "d.mmrEst",
-                    });
-                    ui.scope(|ui| mmr_delta(ui, d, st != "exact", 12.5)).response.on_hover_text(tip);
-                }
-                let sc = if m["scoreFor"].is_number() && !m.truthy_at("manual") { score_of(m) } else { String::new() };
-                ui.label(RichText::new(sc).family(family(SEMI)));
+            right.scope(|ui| mmr_delta(ui, d, st != "exact", 12.5)).response.on_hover_text(tip);
+        }
+        if m["scoreFor"].is_number() && !m.truthy_at("manual") {
+            right.label(RichText::new(score_of(m)).family(family(SEMI)));
+        }
+        let to = right.min_rect().left() - 8.0;
+        let mid = Rect::from_min_max(pos2(row.left() + 34.0, row.top() + 3.0), pos2(to, row.bottom()));
+        let mut mid = ui.new_child(egui::UiBuilder::new().max_rect(mid).layout(Layout::top_down(Align::Min)));
+        mid.spacing_mut().item_spacing = vec2(6.0, 0.0);
+        mid.horizontal(|ui| {
+            // étiquettes à droite du mode, tronqué s'il manque de la place
+            let mut tags: Vec<(String, Color32)> = Vec::new();
+            if m.truthy_at("overtime") {
+                tags.push(("OT".into(), p.ot));
+            }
+            if m.truthy_at("mvp") {
+                tags.push(("MVP".into(), p.accent_text));
+            }
+            if m.truthy_at("abandon") {
+                tags.push((tx!("d.tagAbandon"), p.muted));
+            }
+            let used: f32 = tags.iter().map(|(t, _)| t.chars().count() as f32 * 8.0 + 6.0).sum();
+            ui.scope(|ui| {
+                ui.set_max_width((ui.available_width() - used).max(30.0));
+                ui.add(egui::Label::new(RichText::new(m.str_at("playlistName")).family(family(SEMI)).size(13.0)).truncate());
             });
+            for (t, c) in &tags {
+                w::tag(ui, t, *c);
+            }
         });
-        ui.add_space(4.0);
+        let mut sub = text::hour(m["endedAt"].as_i64().unwrap_or(0));
+        if !m.str_at("arena").is_empty() {
+            sub.push_str(&format!(" · {}", m.str_at("arena")));
+        }
+        mid.add(egui::Label::new(small(sub)).truncate());
+        if m["me"].is_object() {
+            resp.on_hover_text(format!("{}, {}", text::tn("d.goals", m["me"]["goals"].as_f64().unwrap_or(0.0)), text::tn("d.saves", m["me"]["saves"].as_f64().unwrap_or(0.0))));
+        }
         del
     }
 }
@@ -709,12 +781,161 @@ pub(super) fn score_of(m: &Value) -> String {
     if m["scoreFor"].is_number() { format!("{}-{}", m["scoreFor"], m["scoreAgainst"]) } else { String::new() }
 }
 
-fn kpi(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.label(RichText::new(label).size(11.5).color(pal().muted));
-        value(ui);
+/// Hauteur commune du contenu des trois cartes de l'accueil.
+const CARD_H: f32 = 300.0;
+
+/// Range des parties (jour de la semaine à partir de dimanche, heure) dans la grille d'activité.
+fn heat_of(played: impl Iterator<Item = ((usize, usize), bool)>) -> Heat {
+    let mut heat = Heat::default();
+    for ((wd, hour), win) in played {
+        let cell = &mut heat[((hour + 24 - 8) % 24) / 4][(wd + 6) % 7];
+        cell.0 += 1;
+        cell.1 += u32::from(win);
+    }
+    heat
+}
+
+/// Grille jour × heure : plus la case est claire, plus il y a eu de parties.
+fn heat_map(ui: &mut Ui, heat: &Heat) {
+    let p = pal();
+    let max = heat.iter().flatten().map(|c| c.0).max().unwrap_or(0).max(1);
+    // cinq teintes, de « rien » au plus joué
+    let shade = |k: usize| match k {
+        0 => p.raised,
+        1 => p.accent.gamma_multiply(0.38),
+        2 => p.accent.gamma_multiply(0.68),
+        3 => p.accent,
+        _ => style::mix(p.accent, if style::is_dark() { Color32::WHITE } else { Color32::BLACK }, 0.4),
+    };
+    let hour = |h: usize| if text::fr() { format!("{h} h") } else { format!("{h:02}:00") };
+    let names = if text::fr() { text::WEEKDAYS_FR } else { text::WEEKDAYS_EN };
+    let font = FontId::proportional(11.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 230.0), Sense::hover());
+    let (ox, oy, gap) = (36.0, 22.0, 4.0);
+    let (cw, ch) = ((rect.width() - ox + gap) / 7.0 - gap, (rect.height() - oy + gap) / 6.0 - gap);
+    for d in 0..7 {
+        let x = rect.left() + ox + d as f32 * (cw + gap) + cw / 2.0;
+        ui.painter().text(pos2(x, rect.top() + 7.0), Align2::CENTER_CENTER, names[(d + 1) % 7].trim_end_matches('.'), font.clone(), p.muted);
+    }
+    for (h, line) in heat.iter().enumerate() {
+        let from = (8 + h * 4) % 24;
+        let y = rect.top() + oy + h as f32 * (ch + gap);
+        ui.painter().text(pos2(rect.left(), y + ch / 2.0), Align2::LEFT_CENTER, hour(from), font.clone(), p.muted);
+        for (d, (played, wins)) in line.iter().enumerate() {
+            let cell = Rect::from_min_size(pos2(rect.left() + ox + d as f32 * (cw + gap), y), vec2(cw, ch));
+            let k = if *played == 0 { 0 } else { 1 + ((played * 4 - 1) / max).min(3) as usize };
+            ui.painter().rect_filled(cell, CornerRadius::same(8), shade(k));
+            if *played > 0 {
+                let tip = format!("{} {} – {}\n{} · {} %", names[(d + 1) % 7], hour(from), hour((from + 4) % 24), text::tn("d.nMatches", *played as f64), wins * 100 / played);
+                ui.interact(cell, ui.scope_id().with(("heat", h, d)), Sense::hover()).on_hover_text(tip);
+            }
+        }
+    }
+    ui.add_space(4.0);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        ui.label(small(n("home.more")).size(11.0));
+        for k in (0..5).rev() {
+            let (r, _) = ui.allocate_exact_size(vec2(13.0, 11.0), Sense::hover());
+            ui.painter().rect_filled(r, CornerRadius::same(3), shade(k));
+        }
+        ui.label(small(n("home.less")).size(11.0));
     });
+}
+
+/// Winrate, série et prolongations de la session : trois colonnes de barres séparées par des traits.
+fn session_bars(ui: &mut Ui, s: &Value) {
+    let p = pal();
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 186.0), Sense::hover());
+    let painter = ui.painter_at(rect.expand(2.0));
+    let played = s["played"].as_i64().unwrap_or(0);
+    let wr = s["winRate"].as_f64().unwrap_or(0.0);
+    let streak = s["streak"].as_i64().unwrap_or(0);
+    let streak_txt = match streak {
+        0 => "—".to_owned(),
+        k if k > 0 => text::tn("d.nWins", k as f64),
+        k => text::tn("d.nLosses", -k as f64),
+    };
+    let ot = (s["otWins"].as_i64().unwrap_or(0), s["otLosses"].as_i64().unwrap_or(0));
+    let last = s["last"].as_array().cloned().unwrap_or_default();
+    let results: Vec<(bool, bool)> =
+        last.iter().skip(last.len().saturating_sub(20)).map(|r| (r.str_at("result") == "W" || r.as_str() == Some("W"), r.truthy_at("ot") || r.truthy_at("overtime"))).collect();
+
+    let cols = [0.36, 0.40, 0.24].map(|k| k * rect.width());
+    let mut x = rect.left();
+    let base = rect.bottom() - 26.0;
+    let bar_h = 46.0;
+    let head = [
+        (if played > 0 { format!("{} %", rlui_core::util::js_num_str(wr)) } else { "—".into() }, tx!("d.st.winrate"), p.text, 26.0),
+        (streak_txt, format!("{} · {} {}", tx!("h.streak"), tx!("h.best").to_lowercase(), s["bestWinStreak"].as_i64().unwrap_or(0)), if streak < 0 { p.loss } else { p.text }, 0.0),
+        (format!("{}–{}", ot.0, ot.1), "Overtime".to_owned(), p.text, 52.0),
+    ];
+    for (i, ((value, label, color, drop), cw)) in head.into_iter().zip(cols).enumerate() {
+        let top = rect.top() + drop;
+        painter.vline(x + 0.5, top..=base, Stroke::new(1.0, p.rim_low));
+        let clip = painter.with_clip_rect(Rect::from_min_max(pos2(x, rect.top()), pos2(x + cw - 6.0, rect.bottom())));
+        clip.text(pos2(x + 14.0, top), Align2::LEFT_TOP, value, FontId::new(20.0, family(DISPLAY_BOLD)), color);
+        clip.text(pos2(x + 14.0, base - bar_h - 14.0), Align2::LEFT_BOTTOM, label, FontId::proportional(12.5), p.muted);
+        let area = Rect::from_min_max(pos2(x + 14.0, base - bar_h), pos2(x + cw - 14.0, base));
+        match i {
+            // la part de victoires, en plein
+            0 => {
+                let r = CornerRadius::same(10);
+                painter.rect_filled(area, r, p.accent.gamma_multiply(0.22));
+                if played > 0 && wr > 0.0 {
+                    let w = (area.width() * (wr / 100.0) as f32).max(20.0);
+                    painter.rect_filled(Rect::from_min_size(area.min, vec2(w, bar_h)), r, p.accent);
+                }
+            }
+            // les dernières parties, de la plus ancienne à la plus récente : une défaite est plus courte
+            1 => {
+                let n = results.len().max(14);
+                bars(&painter, area, n, |k| match results.get(k) {
+                    Some((true, _)) => (p.win, 1.0),
+                    Some((false, _)) => (p.loss, 0.55),
+                    None => (p.raised2, 1.0),
+                });
+                for (k, (_, ot)) in results.iter().enumerate() {
+                    if *ot {
+                        let step = area.width() / n as f32;
+                        painter.circle_filled(pos2(area.left() + step * (k as f32 + 0.5), base + 8.0), 2.5, p.ot);
+                    }
+                }
+            }
+            // prolongations gagnées puis perdues
+            _ => {
+                let n = (ot.0 + ot.1).max(8) as usize;
+                bars(&painter, area, n, |k| match k as i64 {
+                    k if k < ot.0 => (p.ot, 1.0),
+                    k if k < ot.0 + ot.1 => (p.ot.gamma_multiply(0.45), 0.55),
+                    _ => (p.raised2, 1.0),
+                });
+            }
+        }
+        x += cw;
+    }
+    // repère des 50 %, comme une moyenne
+    let y = rect.top() + 78.0;
+    painter.add(Shape::Vec(Shape::dashed_line(&[pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0, p.line2), 4.0, 4.0)));
+    let mvp = format!("{} MVP", s["mvps"].as_i64().unwrap_or(0));
+    let g = painter.layout_no_wrap(mvp, FontId::new(12.0, family(SEMI)), p.text);
+    let tag = Rect::from_center_size(pos2(rect.left() + cols[0] + cols[1] * 0.78, y), g.size() + vec2(20.0, 9.0));
+    painter.rect(tag, CornerRadius::same(12), p.panel, Stroke::new(1.0, p.line2), egui::StrokeKind::Inside);
+    painter.galley(tag.center() - g.size() / 2.0, g, p.text);
+    if results.is_empty() {
+        resp.on_hover_text(tx!("d.noMatchYet"));
+    }
+}
+
+/// `n` barres verticales arrondies, alignées en bas ; `f` rend la couleur et la hauteur (0 à 1) de chacune.
+fn bars(painter: &egui::Painter, area: Rect, n: usize, f: impl Fn(usize) -> (Color32, f32)) {
+    let step = area.width() / n as f32;
+    let bw = (step * 0.5).clamp(3.0, 9.0);
+    for k in 0..n {
+        let (color, h) = f(k);
+        let cx = area.left() + step * (k as f32 + 0.5);
+        painter.rect_filled(Rect::from_min_max(pos2(cx - bw / 2.0, area.bottom() - area.height() * h), pos2(cx + bw / 2.0, area.bottom())), CornerRadius::same(4), color);
+    }
 }
 
 fn lower_first(s: &str) -> String {
@@ -722,5 +943,21 @@ fn lower_first(s: &str) -> String {
     match c.next() {
         Some(f) => f.to_lowercase().collect::<String>() + c.as_str(),
         None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activite_rangee_par_jour_et_tranche() {
+        // dimanche 9 h (gagnée), lundi 23 h (perdue), lundi 2 h (gagnée), mercredi 7 h (perdue)
+        let heat = heat_of([((0, 9), true), ((1, 23), false), ((1, 2), true), ((3, 7), false)].into_iter());
+        assert_eq!(heat[0][6], (1, 1), "8 h – 12 h, dimanche en dernier");
+        assert_eq!(heat[3][0], (1, 0), "20 h – 0 h, lundi en premier");
+        assert_eq!(heat[4][0], (1, 1), "0 h – 4 h");
+        assert_eq!(heat[5][2], (1, 0), "4 h – 8 h");
+        assert_eq!(heat.iter().flatten().map(|c| c.0).sum::<u32>(), 4);
     }
 }

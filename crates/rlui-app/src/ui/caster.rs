@@ -157,7 +157,7 @@ impl App {
             // score de la série
             ui.add_space(10.0);
             let mut act = None;
-            egui::Frame::new().fill(p.well).corner_radius(CornerRadius::same(12)).inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
+            egui::Frame::new().fill(p.well).corner_radius(CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.columns(3, |cols| {
                     for (col, i) in [(0usize, 0usize), (2, 1)] {
@@ -301,7 +301,7 @@ impl App {
                             Some(1) => p.orange,
                             _ => p.muted,
                         };
-                        egui::Frame::new().fill(p.raised).corner_radius(CornerRadius::same(12)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                        egui::Frame::new().fill(p.raised).corner_radius(CornerRadius::same(16)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                             ui.set_width(150.0);
                             ui.vertical_centered(|ui| {
                                 thumb(ui, color, *has, name, 48.0, 24);
@@ -370,8 +370,8 @@ impl App {
             for pl in &players {
                 let color = if pl["team"].as_i64() == Some(0) { p.blue } else { p.orange };
                 let tgt = pl.str_at("key") == target;
-                let fill = if tgt { style::mix(p.panel, p.accent, 0.14) } else { Color32::TRANSPARENT };
-                egui::Frame::new().fill(fill).corner_radius(CornerRadius::same(8)).inner_margin(egui::Margin::symmetric(4, 3)).show(ui, |ui| {
+                let fill = if tgt { p.accent_soft } else { Color32::TRANSPARENT };
+                egui::Frame::new().fill(fill).corner_radius(CornerRadius::same(13)).inner_margin(egui::Margin::symmetric(4, 3)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(4.0, 18.0), Sense::hover());
                         ui.painter().rect_filled(r, 2, color);

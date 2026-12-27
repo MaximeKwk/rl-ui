@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **New look, liquid glass**: translucent cards over a lime and violet glow, a pill menu at the top instead of the side menu, round buttons for Pause, Diagnostic, Settings and Help, and the game / account status at the bottom. In dark and in light. Your overlays (OBS and in game) do not change.
+- **New home page**: session record in large, win rate, streak and overtimes as bars, MMR curve, activity by day and time over 30 days, last matches. The match in progress comes first while you play.
+- **English interface**: menus and titles showed internal names (`h.nav.home`…) instead of their text when the app was in English.
 - **In-game overlay**: no more thin frame around the screen and small close button in its top right corner. Its window no longer covers the screen to the last pixel. Windows and some graphics drivers took it for a fullscreen game, which could turn it black or make it flicker instead of being transparent. It also appears without a black flash, keeps the right size on a second screen with another scale, shows up when RL-UI is in the notification area, and comes on as soon as you switch the game to borderless.
 - **Documents folder moved by OneDrive**: version 3 looked for the game's log and settings in `C:\Users\<you>\Documents` only. It now asks Windows where Documents really is, as version 2 did: your account, game mode and real MMR are read again on those PCs.
 - **Your data is safer**: when `data.json` cannot be saved (disk full, file held by an antivirus…), RL-UI keeps trying and says so, instead of silently dropping the change. A data file that cannot be read is set aside instead of being overwritten, and no longer replaces the backup copy.

@@ -2,7 +2,7 @@
 //! sessions comparées et liste des parties. Les calculs sont ceux du moteur (`insights`) ; ici on affiche.
 
 use super::home::{mmr_delta, score_of, two_cols};
-use super::style::{self, DISPLAY_BOLD, SEMI, family, pal};
+use super::style::{DISPLAY_BOLD, SEMI, family, pal};
 use super::text::{self, day, n, num, pct, signed};
 use super::widgets::{self as w, card, card_head, muted, small};
 use super::{App, page_head};
@@ -340,7 +340,7 @@ impl App {
                 return;
             }
             ui.add_space(8.0);
-            mmr_chart(ui, &pts);
+            mmr_chart(ui, &pts, 230.0);
             ui.add_space(6.0);
             egui::CollapsingHeader::new(RichText::new(tx!("d.st.values")).size(12.5)).id_salt("st-values").show(ui, |ui| {
                 egui::Grid::new("st-values-grid").num_columns(3).spacing(vec2(24.0, 4.0)).show(ui, |ui| {
@@ -451,7 +451,7 @@ impl App {
                 let on = self.stats.mode == key;
                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
                 if on || resp.hovered() {
-                    ui.painter().rect_filled(rect, CornerRadius::same(8), if on { style::mix(p.panel, p.accent, 0.12) } else { p.hover });
+                    ui.painter().rect_filled(rect, CornerRadius::same(8), if on { p.accent_soft } else { p.hover });
                 }
                 let painter = ui.painter();
                 let mid = rect.center().y;
@@ -546,7 +546,7 @@ impl App {
                 let on = self.stats.picked.as_deref() == Some(id.as_str());
                 let resp = egui::Frame::new()
                     .fill(if on { p.raised } else { Color32::TRANSPARENT })
-                    .corner_radius(CornerRadius::same(10))
+                    .corner_radius(CornerRadius::same(14))
                     .inner_margin(egui::Margin::symmetric(10, 7))
                     .show(ui, |ui| {
                         // colonnes fixes à droite (score, MMR) placées dans des rectangles exacts : alignées
@@ -589,7 +589,7 @@ impl App {
                     .response;
                 let resp = ui.interact(resp.rect, ui.scope_id().with(("sess", &id)), Sense::click());
                 if resp.hovered() && !on {
-                    ui.painter().rect_stroke(resp.rect, CornerRadius::same(10), Stroke::new(1.0, p.line2), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(resp.rect, CornerRadius::same(14), Stroke::new(1.0, p.line2), egui::StrokeKind::Inside);
                 }
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
                     pick = Some(id);
@@ -997,7 +997,7 @@ fn tiles(ui: &mut Ui, items: Vec<Tile>) {
     for row in items.chunks(per_row.max(1)) {
         ui.columns(per_row.max(1), |cols| {
             for (col, t) in cols.iter_mut().zip(row) {
-                egui::Frame::new().fill(p.raised).corner_radius(CornerRadius::same(12)).inner_margin(egui::Margin::symmetric(14, 11)).show(col, |ui| {
+                egui::Frame::new().fill(p.raised).corner_radius(CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(14, 11)).show(col, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 3.0;
                     ui.add(egui::Label::new(RichText::new(&t.label).size(11.5).color(p.muted)).truncate());
@@ -1053,17 +1053,16 @@ fn nice_step(span: f64, count: f64) -> f64 {
 
 /// Courbe du MMR : un point par partie, graduations, aire, dernier point plein (réel) ou creux (estimé),
 /// repère et bulle au survol.
-fn mmr_chart(ui: &mut Ui, pts: &[Value]) {
+pub(super) fn mmr_chart(ui: &mut Ui, pts: &[Value], h: f32) {
     let p = pal();
-    let width = ui.available_width().max(300.0);
-    let h = 230.0;
+    let width = ui.available_width().max(200.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
     let painter = ui.painter_at(rect);
     let (pl, pr, pt, pb) = (48.0, 14.0, 14.0, 28.0);
     let vals: Vec<f64> = pts.iter().map(|x| x["mmr"].as_f64().unwrap_or(0.0)).collect();
     let lo0 = vals.iter().copied().fold(f64::INFINITY, f64::min);
     let hi0 = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let step = nice_step((hi0 - lo0).max(20.0), 4.0);
+    let step = nice_step((hi0 - lo0).max(20.0), if h < 200.0 { 3.0 } else { 4.0 });
     let lo = (lo0 / step).floor() * step;
     let hi = (lo + step).max((hi0 / step).ceil() * step);
     let n = pts.len();
@@ -1073,7 +1072,7 @@ fn mmr_chart(ui: &mut Ui, pts: &[Value]) {
     let mut v = lo;
     while v <= hi + 1e-6 {
         let yy = y(v);
-        painter.line_segment([pos2(rect.left() + pl, yy), pos2(rect.right() - pr, yy)], Stroke::new(1.0, p.line));
+        painter.line_segment([pos2(rect.left() + pl, yy), pos2(rect.right() - pr, yy)], Stroke::new(1.0, p.rim_low));
         painter.text(pos2(rect.left() + pl - 8.0, yy), Align2::RIGHT_CENTER, num(v, 0), tick.clone(), p.faint);
         v += step;
     }
@@ -1092,11 +1091,11 @@ fn mmr_chart(ui: &mut Ui, pts: &[Value]) {
     // aire sous la courbe (maillage de quadrilatères jusqu'à la ligne de base)
     let line: Vec<Pos2> = (0..n).map(|i| pos2(x(i), y(vals[i]))).collect();
     let base = y(lo);
-    let fill = p.chart1.gamma_multiply(0.14);
     let mut mesh = Mesh::default();
-    for (i, pt) in line.iter().enumerate() {
-        mesh.colored_vertex(*pt, fill);
-        mesh.colored_vertex(pos2(pt.x, base), fill);
+    for (i, q) in line.iter().enumerate() {
+        // plus la courbe est haute, plus l'aire est claire ; transparente à la ligne de base
+        mesh.colored_vertex(*q, p.chart1.gamma_multiply(0.06 + 0.24 * ((base - q.y) / (h - pt - pb)).clamp(0.0, 1.0)));
+        mesh.colored_vertex(pos2(q.x, base), Color32::TRANSPARENT);
         if i > 0 {
             let k = (i * 2) as u32;
             mesh.add_triangle(k - 2, k - 1, k);
@@ -1107,15 +1106,15 @@ fn mmr_chart(ui: &mut Ui, pts: &[Value]) {
     painter.add(Shape::line(line.clone(), Stroke::new(2.2, p.chart1)));
     let last = line[n - 1];
     if pts[n - 1].truthy_at("approx") {
-        painter.circle(last, 5.0, p.panel, Stroke::new(2.0, p.accent));
+        painter.circle(last, 5.0, p.panel, Stroke::new(2.0, p.chart1));
     } else {
-        painter.circle_filled(last, 5.0, p.accent);
+        painter.circle_filled(last, 5.0, p.chart1);
     }
     // survol : la partie la plus proche du pointeur
     if let Some(pos) = resp.hover_pos() {
         let i = (((pos.x - rect.left() - pl) / (width - pl - pr)) * (n - 1) as f32).round().clamp(0.0, (n - 1) as f32) as usize;
         painter.line_segment([pos2(x(i), rect.top() + pt), pos2(x(i), rect.bottom() - pb)], Stroke::new(1.0, p.line2));
-        painter.circle(line[i], 5.0, p.panel, Stroke::new(2.0, p.accent));
+        painter.circle(line[i], 5.0, p.panel, Stroke::new(2.0, p.chart1));
         let pt_i = &pts[i];
         let mut head = format!("{}{}", if pt_i.truthy_at("approx") { "≈ " } else { "" }, num(vals[i], 0));
         if i > 0 {

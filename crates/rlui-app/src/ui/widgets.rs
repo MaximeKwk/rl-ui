@@ -1,6 +1,7 @@
-//! Briques de l'interface, dessinées comme le tableau de bord de la v2 : cartes, bouton principal au coin
-//! coupé, interrupteurs, contrôles segmentés, pastilles d'état, lignes de réglage.
+//! Briques de l'interface : cartes en verre, boutons en pastille, interrupteurs, contrôles segmentés, pastilles
+//! d'état, lignes de réglage, icônes au trait.
 
+use super::glass;
 use super::style::{self, BOLD, DISPLAY, DISPLAY_BOLD, SEMI, family, pal};
 use eframe::egui::{self, Align, Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Layout, Margin, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -8,11 +9,11 @@ use std::f32::consts::{FRAC_PI_2, PI};
 // ---------------------------------------------------------------- textes
 
 pub fn h2(s: impl Into<String>) -> RichText {
-    RichText::new(s).family(family(DISPLAY)).size(21.0)
+    RichText::new(s).family(family(DISPLAY)).size(30.0)
 }
 
 pub fn h3(s: impl Into<String>) -> RichText {
-    RichText::new(s).family(family(DISPLAY)).size(14.0)
+    RichText::new(s).family(family(DISPLAY)).size(16.0)
 }
 
 pub fn bold(s: impl Into<String>) -> RichText {
@@ -34,19 +35,13 @@ pub fn num(s: impl Into<String>, size: f32) -> RichText {
 
 // ---------------------------------------------------------------- cadres
 
-/// Carte : panneau bordé aux coins arrondis.
+/// Carte : surface en verre aux grands coins arrondis.
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let p = pal();
-    Frame::new()
-        .fill(p.panel)
-        .stroke(Stroke::new(1.0, p.line))
-        .corner_radius(CornerRadius::same(14))
-        .inner_margin(Margin::symmetric(20, 16))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            add(ui)
-        })
-        .inner
+    glass::show(ui, 22.0, Margin::symmetric(20, 17), Color32::TRANSPARENT, true, |ui| {
+        ui.set_min_width(ui.available_width());
+        add(ui)
+    })
+    .inner
 }
 
 /// Titre de carte, avec des actions à droite.
@@ -60,12 +55,10 @@ pub fn card_head(ui: &mut Ui, title: &str, right: impl FnOnce(&mut Ui)) {
 
 /// Encadré d'information (`kind` : couleur du liseré et du fond).
 pub fn notice<R>(ui: &mut Ui, color: Color32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let p = pal();
-    let bg = style::mix(p.panel, color, if style::is_dark() { 0.10 } else { 0.07 });
     Frame::new()
-        .fill(bg)
-        .stroke(Stroke::new(1.0, style::mix(p.line, color, 0.45)))
-        .corner_radius(CornerRadius::same(12))
+        .fill(color.gamma_multiply(if style::is_dark() { 0.13 } else { 0.09 }))
+        .stroke(Stroke::new(1.0, color.gamma_multiply(0.45)))
+        .corner_radius(CornerRadius::same(16))
         .inner_margin(Margin::symmetric(16, 12))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -74,31 +67,43 @@ pub fn notice<R>(ui: &mut Ui, color: Color32, add: impl FnOnce(&mut Ui) -> R) ->
         .inner
 }
 
+/// Cadre des fenêtres modales : opaque, aux mêmes coins que les cartes.
+pub fn modal_frame() -> Frame {
+    let p = pal();
+    let shadow = egui::epaint::Shadow { offset: [0, 14], blur: 40, spread: 0, color: p.shadow };
+    Frame::new().fill(p.panel).stroke(Stroke::new(1.0, p.line2)).corner_radius(CornerRadius::same(22)).inner_margin(Margin::same(20)).shadow(shadow)
+}
+
 /// Trait horizontal sur toute la largeur (séparation des lignes de réglage).
 pub fn row_line(ui: &mut Ui) {
     let r = ui.available_rect_before_wrap();
-    ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, pal().line));
+    ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, pal().rim_low));
 }
 
 /// Ligne de réglage : libellé (+ explication) à gauche, contrôle à droite, trait au-dessus.
 pub fn setting_row<R>(ui: &mut Ui, label: &str, desc: Option<&str>, right_w: f32, right: impl FnOnce(&mut Ui) -> R) -> R {
     row_line(ui);
     ui.add_space(7.0);
-    let out = ui
-        .horizontal(|ui| {
-            let w = ui.available_width();
-            let left_w = (w - right_w - 16.0).max(120.0);
-            ui.allocate_ui_with_layout(vec2(left_w, 0.0), Layout::top_down(Align::Min), |ui| {
-                ui.set_width(left_w);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(label);
-                if let Some(d) = desc.filter(|d| !d.is_empty()) {
-                    ui.label(small(d));
-                }
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), right).inner
-        })
-        .inner;
+    let desc = desc.filter(|d| !d.is_empty());
+    let start = ui.cursor().min;
+    let width = ui.available_width();
+    let left_w = (width - right_w - 16.0).max(120.0);
+    // la hauteur du texte d'abord : libellé et contrôle sont centrés sur la même ligne
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    let measure = |font: FontId, t: &str| ui.painter().layout(t.to_owned(), font, Color32::WHITE, left_w).size().y;
+    let text_h = measure(body.clone(), label) + desc.map_or(0.0, |d| 2.0 + measure(FontId::new(12.5, body.family), d));
+    let row = Rect::from_min_size(start, vec2(width, text_h.max(ui.spacing().interact_size.y)));
+
+    let text = Rect::from_min_size(pos2(row.left(), row.center().y - text_h / 2.0), vec2(left_w, text_h));
+    let mut left = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(Layout::top_down(Align::Min)));
+    left.spacing_mut().item_spacing.y = 2.0;
+    left.label(label);
+    if let Some(d) = desc {
+        left.label(small(d));
+    }
+    let mut control = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center)));
+    let out = right(&mut control);
+    ui.advance_cursor_after_rect(row.union(left.min_rect()).union(control.min_rect()));
     ui.add_space(7.0);
     out
 }
@@ -135,31 +140,37 @@ pub fn cut_rect(rect: Rect, r: f32, cut: f32) -> Vec<Pos2> {
     pts
 }
 
-fn accent_button(ui: &mut Ui, text: &str, small: bool) -> Response {
+fn solid_button(ui: &mut Ui, text: &str, small: bool) -> Response {
     let p = pal();
     let font = FontId::new(if small { 12.5 } else { 13.0 }, family(SEMI));
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, p.on_accent);
-    let pad = if small { vec2(10.0, 4.0) } else { vec2(14.0, 7.0) };
-    let h = (galley.size().y + pad.y * 2.0).max(if small { 26.0 } else { ui.spacing().interact_size.y });
-    let size = vec2(galley.size().x + pad.x * 2.0 + 6.0, h);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, p.on_solid);
+    let h = if small { 26.0 } else { 32.0 };
+    let size = vec2(galley.size().x + if small { 26.0 } else { 34.0 }, h);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if ui.is_rect_visible(rect) {
-        let bg = if resp.hovered() && ui.is_enabled() { p.accent_hover } else { p.accent };
-        let (r, cut) = if small { (8.0, 8.0) } else { (10.0, 10.0) };
-        ui.painter().add(Shape::convex_polygon(cut_rect(rect, r, cut), bg, Stroke::NONE));
-        ui.painter().galley(pos2(rect.min.x + pad.x, rect.center().y - galley.size().y / 2.0), galley, p.on_accent);
+        let bg = if resp.hovered() && ui.is_enabled() { p.solid_hover } else { p.solid };
+        ui.painter().rect_filled(rect, CornerRadius::same(16), bg);
+        focus_ring(ui, rect, &resp);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, p.on_solid);
     }
     resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     if ui.is_enabled() { resp.on_hover_cursor(CursorIcon::PointingHand) } else { resp }
 }
 
-/// Bouton principal (fond turquoise, coin coupé).
+/// Repère du clavier (touche Tab) autour d'un élément dessiné à la main.
+fn focus_ring(ui: &Ui, rect: Rect, resp: &Response) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect.expand(1.0), CornerRadius::same(20), Stroke::new(2.0, pal().accent), egui::StrokeKind::Outside);
+    }
+}
+
+/// Bouton principal (pastille pleine).
 pub fn primary(ui: &mut Ui, text: &str) -> Response {
-    accent_button(ui, text, false)
+    solid_button(ui, text, false)
 }
 
 pub fn primary_small(ui: &mut Ui, text: &str) -> Response {
-    accent_button(ui, text, true)
+    solid_button(ui, text, true)
 }
 
 pub fn button(ui: &mut Ui, text: &str) -> Response {
@@ -169,7 +180,7 @@ pub fn button(ui: &mut Ui, text: &str) -> Response {
 pub fn button_small(ui: &mut Ui, text: &str) -> Response {
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = vec2(10.0, 4.0);
-        ui.add(Button::new(RichText::new(text).size(12.5)).corner_radius(CornerRadius::same(8)).min_size(vec2(0.0, 26.0)))
+        ui.add(Button::new(RichText::new(text).size(12.5)).corner_radius(CornerRadius::same(13)).min_size(vec2(0.0, 26.0)))
     })
     .inner
 }
@@ -182,11 +193,11 @@ pub fn danger(ui: &mut Ui, text: &str) -> Response {
     ui.add(Button::new(RichText::new(text).color(pal().loss)))
 }
 
-/// Petit bouton carré (« + », « − », « × »).
+/// Petit bouton rond (« + », « − », « × »).
 pub fn icon_button(ui: &mut Ui, text: &str, tip: &str) -> Response {
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = vec2(0.0, 0.0);
-        ui.add(Button::new(RichText::new(text).size(17.0)).corner_radius(CornerRadius::same(8)).min_size(vec2(30.0, 30.0)))
+        ui.add(Button::new(RichText::new(text).size(17.0)).corner_radius(CornerRadius::same(15)).min_size(vec2(30.0, 30.0)))
     })
     .inner
     .on_hover_text(tip)
@@ -220,7 +231,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
     resp.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), value, ""));
     if ui.is_rect_visible(rect) {
         let t = ui.ctx().animate_bool_responsive(resp.id, value);
-        let track = style::mix(p.line2, p.violet, t);
+        let track = style::mix(p.line2, p.accent, t);
         ui.painter().rect_filled(rect, CornerRadius::same(10), track);
         let x = egui::lerp((rect.left() + 10.0)..=(rect.right() - 10.0), t);
         let knob = style::mix(p.muted, Color32::WHITE, t);
@@ -229,66 +240,179 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// Dessin d'une rangée de pastilles ([`pills`]).
+pub struct Pills {
+    pub font: f32,
+    pub pad: f32,
+    pub height: f32,
+    pub gap: f32,
+    /// Une seule surface pour toute la rangée (contrôle segmenté) au lieu d'une par pastille (menu).
+    pub joined: bool,
+}
+
+impl Pills {
+    pub const NAV: Pills = Pills { font: 13.0, pad: 17.0, height: 36.0, gap: 5.0, joined: false };
+    pub const SEG: Pills = Pills { font: 12.5, pad: 12.0, height: 26.0, gap: 2.0, joined: true };
+    pub const TABS: Pills = Pills { font: 13.0, pad: 17.0, height: 32.0, gap: 2.0, joined: true };
+
+    /// Largeur de la rangée pour ces libellés.
+    pub fn width(&self, ui: &Ui, labels: &[String]) -> f32 {
+        let text: f32 = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), FontId::new(self.font, family(SEMI)), Color32::WHITE).size().x + self.pad * 2.0).sum();
+        text + self.gap * labels.len().saturating_sub(1) as f32 + if self.joined { 6.0 } else { 0.0 }
+    }
+}
+
+/// Rangée de pastilles, l'active glisse d'un choix à l'autre ; rend l'indice cliqué.
+pub fn pills(ui: &mut Ui, st: &Pills, labels: &[String], sel: Option<usize>) -> Option<usize> {
+    let p = pal();
+    let inset = if st.joined { 3.0 } else { 0.0 };
+    let galleys: Vec<_> = labels.iter().map(|l| ui.painter().layout_no_wrap(l.clone(), FontId::new(st.font, family(SEMI)), Color32::PLACEHOLDER)).collect();
+    let (row, base) = ui.allocate_exact_size(vec2(st.width(ui, labels), st.height + inset * 2.0), Sense::hover());
+    if st.joined {
+        ui.painter().rect(row, CornerRadius::same((row.height() / 2.0) as u8), p.well, Stroke::new(1.0, p.rim_low), egui::StrokeKind::Inside);
+    }
+    let mut x = row.left() + inset;
+    let rects: Vec<Rect> = galleys
+        .iter()
+        .map(|g| {
+            let r = Rect::from_min_size(pos2(x, row.top() + inset), vec2(g.size().x + st.pad * 2.0, st.height));
+            x = r.right() + st.gap;
+            r
+        })
+        .collect();
+    let radius = st.height / 2.0;
+    let resps: Vec<Response> = rects.iter().enumerate().map(|(i, r)| ui.interact(*r, base.id.with(i), Sense::click())).collect();
+    if !st.joined {
+        for (r, resp) in rects.iter().zip(&resps) {
+            ui.painter().add(glass::surface(*r, radius, false, if resp.hovered() { p.hover } else { Color32::TRANSPARENT }));
+        }
+    }
+    if let Some(r) = sel.and_then(|i| rects.get(i)) {
+        // position relative à la rangée : seul un changement de choix est animé, pas le défilement
+        let left = ui.ctx().animate_value_with_time(base.id.with("x"), r.left() - row.left(), 0.16);
+        let width = ui.ctx().animate_value_with_time(base.id.with("w"), r.width(), 0.16);
+        let on = Rect::from_min_size(pos2(row.left() + left, r.top()), vec2(width, r.height()));
+        ui.painter().rect_filled(on, CornerRadius::same(radius as u8), p.solid);
+    }
+    let mut out = None;
+    for (i, (g, (r, resp))) in galleys.into_iter().zip(rects.iter().zip(resps)).enumerate() {
+        let on = sel == Some(i);
+        let color = if on {
+            p.on_solid
+        } else if resp.hovered() {
+            p.text
+        } else {
+            p.muted
+        };
+        focus_ring(ui, *r, &resp);
+        ui.painter().galley(r.center() - g.size() / 2.0, g, color);
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, &labels[i]));
+        if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && !on {
+            out = Some(i);
+        }
+    }
+    out
+}
+
 /// Contrôle segmenté : rend la valeur choisie quand elle change.
 pub fn seg(ui: &mut Ui, cur: &str, opts: &[(&str, String)]) -> Option<String> {
-    let p = pal();
-    let mut out = None;
-    Frame::new().fill(p.well).stroke(Stroke::new(1.0, p.line)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(3)).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.spacing_mut().button_padding = vec2(11.0, 3.0);
-            // dans une zone alignée à droite, egui pose les éléments de droite à gauche : on garde l'ordre lu
-            let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
-            let order: Vec<&(&str, String)> = if rtl { opts.iter().rev().collect() } else { opts.iter().collect() };
-            for (v, label) in order {
-                let sel = *v == cur;
-                let txt = RichText::new(label).family(family(SEMI)).size(12.5).color(if sel { p.text } else { p.muted });
-                let b = Button::new(txt).fill(if sel { p.raised2 } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).corner_radius(CornerRadius::same(8)).min_size(vec2(0.0, 25.0));
-                if ui.add(b).clicked() && !sel {
-                    out = Some((*v).to_owned());
-                }
-            }
-        });
-    });
-    out
+    let labels: Vec<String> = opts.iter().map(|(_, l)| l.clone()).collect();
+    pills(ui, &Pills::SEG, &labels, opts.iter().position(|(v, _)| *v == cur)).map(|i| opts[i].0.to_owned())
 }
 
 /// Onglets d'une page (même dessin que le contrôle segmenté, en plus grand).
 pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, cur: &mut T, opts: &[(T, String)]) {
-    let p = pal();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for (v, label) in opts {
-            let sel = *v == *cur;
-            let txt = RichText::new(label).family(family(SEMI)).size(13.0).color(if sel { p.text } else { p.muted });
-            let (rect, resp) = {
-                let galley = ui.painter().layout_no_wrap(txt.text().to_owned(), FontId::new(13.0, family(SEMI)), p.text);
-                let size = vec2(galley.size().x + 4.0, 32.0);
-                ui.allocate_exact_size(size, Sense::click())
-            };
-            if ui.is_rect_visible(rect) {
-                let color = if sel {
-                    p.text
-                } else if resp.hovered() {
-                    style::mix(p.muted, p.text, 0.5)
-                } else {
-                    p.muted
-                };
-                ui.painter().text(rect.center() - vec2(0.0, 2.0), egui::Align2::CENTER_CENTER, label, FontId::new(13.0, family(SEMI)), color);
-                if sel {
-                    let y = rect.bottom() - 1.5;
-                    ui.painter().line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(2.0, p.accent));
-                }
+    let labels: Vec<String> = opts.iter().map(|(_, l)| l.clone()).collect();
+    if let Some(i) = pills(ui, &Pills::TABS, &labels, opts.iter().position(|(v, _)| v == cur)) {
+        *cur = opts[i].0;
+    }
+    ui.add_space(12.0);
+}
+
+// ---------------------------------------------------------------- icônes
+
+/// Icônes au trait, dessinées (indépendantes des polices).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Icon {
+    Pulse,
+    Sliders,
+    Help,
+    Pause,
+    Play,
+    More,
+    Undo,
+    Curve,
+    Clock,
+    List,
+}
+
+pub fn icon(painter: &egui::Painter, icon: Icon, c: Pos2, color: Color32) {
+    let st = Stroke::new(1.6, color);
+    let at = |x: f32, y: f32| c + vec2(x, y);
+    let line = |pts: &[(f32, f32)]| {
+        painter.add(Shape::line(pts.iter().map(|(x, y)| at(*x, *y)).collect(), st));
+    };
+    match icon {
+        Icon::Pulse => line(&[(-8.0, 0.5), (-4.5, 0.5), (-1.8, -6.0), (1.8, 6.0), (4.2, 0.5), (8.0, 0.5)]),
+        Icon::Sliders => {
+            for (y, x) in [(-5.0, 2.5), (0.0, -3.0), (5.0, 1.0)] {
+                line(&[(-7.0, y), (x - 2.2, y)]);
+                line(&[(x + 2.2, y), (7.0, y)]);
+                painter.circle_stroke(at(x, y), 2.0, st);
             }
-            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                *cur = *v;
-            }
-            ui.add_space(14.0);
         }
-    });
-    let r = ui.available_rect_before_wrap();
-    ui.painter().hline(r.x_range(), r.top() - 8.0, Stroke::new(1.0, p.line));
-    ui.add_space(6.0);
+        Icon::Help => {
+            painter.text(c, egui::Align2::CENTER_CENTER, "?", FontId::new(16.0, family(SEMI)), color);
+        }
+        Icon::Pause => {
+            for x in [-3.0, 3.0] {
+                painter.line_segment([at(x, -5.0), at(x, 5.0)], Stroke::new(2.4, color));
+            }
+        }
+        Icon::Play => {
+            painter.add(Shape::convex_polygon(vec![at(-3.5, -5.5), at(6.0, 0.0), at(-3.5, 5.5)], color, Stroke::NONE));
+        }
+        Icon::More => {
+            for y in [-5.0, 0.0, 5.0] {
+                painter.circle_filled(at(0.0, y), 1.5, color);
+            }
+        }
+        Icon::Undo => {
+            let arc: Vec<Pos2> = (0..=12).map(|i| -FRAC_PI_2 + i as f32 / 12.0 * PI).map(|a| at(1.0 + a.cos() * 4.5, 1.0 + a.sin() * 4.5)).collect();
+            painter.add(Shape::line(arc, st));
+            line(&[(1.0, -3.5), (-6.0, -3.5)]);
+            line(&[(-3.0, -6.8), (-6.4, -3.5), (-3.0, -0.2)]);
+            line(&[(1.0, 5.5), (-3.0, 5.5)]);
+        }
+        Icon::Curve => line(&[(-8.0, 4.0), (-3.5, -1.0), (0.0, 2.0), (7.5, -5.5)]),
+        Icon::Clock => {
+            painter.circle_stroke(c, 7.0, st);
+            line(&[(0.0, -4.0), (0.0, 0.0), (3.0, 2.0)]);
+        }
+        Icon::List => {
+            for y in [-5.0, 0.0, 5.0] {
+                painter.circle_filled(at(-6.5, y), 1.2, color);
+                line(&[(-3.0, y), (7.0, y)]);
+            }
+        }
+    }
+}
+
+/// Bouton rond en verre avec une icône ; plein quand il est actif.
+pub fn round_icon(ui: &mut Ui, ic: Icon, size: f32, on: bool, tip: &str) -> Response {
+    let p = pal();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    if ui.is_rect_visible(rect) {
+        if on {
+            ui.painter().circle_filled(rect.center(), size / 2.0, p.solid);
+        } else {
+            ui.painter().add(glass::surface(rect, size / 2.0, false, if resp.hovered() { p.hover } else { Color32::TRANSPARENT }));
+        }
+        focus_ring(ui, rect, &resp);
+        icon(ui.painter(), ic, rect.center(), if on { p.on_solid } else { p.text });
+    }
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tip));
+    resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(tip)
 }
 
 // ---------------------------------------------------------------- états
@@ -337,8 +461,7 @@ pub fn chip(ui: &mut Ui, d: Dot, k: &str, v: &str) {
 
 /// Étiquette arrondie colorée.
 pub fn pill(ui: &mut Ui, text: &str, fg: Color32) -> Response {
-    let p = pal();
-    let bg = style::mix(p.panel, fg, if style::is_dark() { 0.16 } else { 0.12 });
+    let bg = fg.gamma_multiply(if style::is_dark() { 0.18 } else { 0.13 });
     Frame::new().fill(bg).corner_radius(CornerRadius::same(20)).inner_margin(Margin::symmetric(9, 2)).show(ui, |ui| ui.label(RichText::new(text).size(11.5).family(family(SEMI)).color(fg))).response
 }
 
@@ -347,7 +470,7 @@ pub fn result_pill(ui: &mut Ui, win: bool, ot: bool) -> Response {
     let p = pal();
     let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
     let (bg, fg) = if win { (p.win, p.on_win) } else { (p.loss, p.on_loss) };
-    ui.painter().rect_filled(rect, CornerRadius::same(7), bg);
+    ui.painter().rect_filled(rect, CornerRadius::same(12), bg);
     let letter = super::text::t(if win { "lbl.w" } else { "lbl.l" });
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, letter, FontId::new(12.0, family(DISPLAY_BOLD)), fg);
     if ot {

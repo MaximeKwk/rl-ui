@@ -12,6 +12,7 @@ macro_rules! tx {
 
 mod caster;
 mod diag;
+mod glass;
 mod help;
 mod home;
 mod ingame;
@@ -24,7 +25,7 @@ pub mod style;
 pub mod text;
 mod widgets;
 
-use eframe::egui::{self, Align, Align2, CentralPanel, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Panel, RichText, ScrollArea, Sense, Stroke, Theme, Ui, pos2, vec2};
+use eframe::egui::{self, Align, Align2, CentralPanel, Color32, CornerRadius, FontId, Frame, Id, Layout, Margin, Panel, RichText, ScrollArea, Sense, Stroke, Theme, Ui, pos2, vec2};
 use rlui_core::engine::Engine;
 use rlui_core::util::JsonExt;
 use serde_json::{Map, Value};
@@ -36,7 +37,7 @@ use std::time::Duration;
 use style::{DISPLAY_BOLD, SEMI, family, pal};
 use text::n;
 use tokio::runtime::Handle;
-use widgets::{Dot, chip};
+use widgets::{Dot, Icon, Pills, chip};
 
 /// Les pages, dans l'ordre du menu.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -72,6 +73,10 @@ impl Page {
     pub fn from_id(s: &str) -> Option<Page> {
         Page::ALL.into_iter().find(|p| p.id() == s)
     }
+
+    /// Pages du menu en pastilles ; les autres ([`Page::TOOLS`]) sont des boutons ronds à droite.
+    const MAIN: [Page; 6] = [Page::Home, Page::Overlays, Page::InGame, Page::Stream, Page::Caster, Page::Stats];
+    const TOOLS: [(Page, Icon); 3] = [(Page::Diag, Icon::Pulse), (Page::Settings, Icon::Sliders), (Page::Help, Icon::Help)];
 
     fn label(self) -> String {
         match self {
@@ -152,6 +157,7 @@ pub struct App {
     diag: diag::State,
     settings: settings::State,
     ingame: ingame::State,
+    home: home::State,
 }
 
 /// Ouvre un dossier ou une adresse avec l'application par défaut de Windows.
@@ -188,6 +194,7 @@ impl App {
             diag: Default::default(),
             settings: Default::default(),
             ingame: Default::default(),
+            home: Default::default(),
         };
         app.refresh();
         app
@@ -357,22 +364,72 @@ impl App {
         }
     }
 
+    /// Barre du haut : logo, menu en pastilles (centré quand il y a la place), pause et pages d'aide à droite.
     fn top_bar(&mut self, ui: &mut Ui) {
+        const SIDE: f32 = 20.0;
+        const ROUND: f32 = 36.0;
+        let bar = ui.max_rect();
+        let row = |min: f32, max: f32| egui::Rect::from_min_max(pos2(min, bar.top()), pos2(max, bar.bottom()));
+        let place = |ui: &mut Ui, r: egui::Rect, layout: Layout| ui.new_child(egui::UiBuilder::new().max_rect(r).layout(layout));
+
+        let mut left = place(ui, row(bar.left() + SIDE, bar.right()), Layout::left_to_right(Align::Center));
+        brand(&mut left);
+        let from = left.min_rect().right() + 16.0;
+
+        let mut right = place(ui, row(from, bar.right() - SIDE), Layout::right_to_left(Align::Center));
+        right.spacing_mut().item_spacing.x = 6.0;
+        let mut go = None;
+        for (page, icon) in Page::TOOLS.into_iter().rev() {
+            let r = widgets::round_icon(&mut right, icon, ROUND, self.page == page, &page.label());
+            if page == Page::Diag {
+                let lvl = self.d.str_at("diag.level");
+                if lvl == "warn" || lvl == "error" {
+                    let c = if lvl == "error" { pal().loss } else { pal().ot };
+                    right.painter().circle(r.rect.right_top() + vec2(-6.0, 6.0), 4.5, c, Stroke::new(1.5, pal().desk));
+                }
+            }
+            if r.clicked() {
+                go = Some(page);
+            }
+        }
+        let paused = self.s_bool("paused");
+        let (icon, label) = if paused { (Icon::Play, tx!("d.resume")) } else { (Icon::Pause, tx!("d.pause")) };
+        if widgets::round_icon(&mut right, icon, ROUND, paused, &label).clicked() {
+            self.act("toggle-pause");
+        }
+        let to = right.min_rect().left() - 16.0;
+
+        let labels = Page::MAIN.map(Page::label);
+        let mut st = Pills::NAV;
+        // fenêtre étroite : des pastilles plus serrées
+        while st.width(ui, &labels) > to - from && st.pad > 8.0 {
+            st.pad -= 1.0;
+        }
+        let w = st.width(ui, &labels);
+        let x = (bar.center().x - w / 2.0).min(to - w).max(from);
+        let mut nav = place(ui, row(x, to.max(x + w)), Layout::left_to_right(Align::Center));
+        if let Some(i) = widgets::pills(&mut nav, &st, &labels, Page::MAIN.iter().position(|p| *p == self.page)) {
+            go = Some(Page::MAIN[i]);
+        }
+        if let Some(page) = go {
+            self.go(page);
+        }
+    }
+
+    /// Barre du bas : état du jeu, de la Stats API, du compte et d'OBS ; version et port à droite.
+    fn status_bar(&mut self, ui: &mut Ui) {
         let p = pal();
         ui.horizontal_centered(|ui| {
-            ui.add_space(16.0);
-            brand(ui);
-            ui.add_space(46.0);
+            ui.add_space(20.0);
             self.chips(ui);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(14.0);
-                let paused = self.s_bool("paused");
-                let label = tx!(if paused { "d.resume" } else { "d.pause" });
-                let b = egui::Button::new(RichText::new(label).size(12.5)).fill(if paused { style::mix(p.panel, p.ot, 0.25) } else { p.raised });
-                if ui.add(b).clicked() {
-                    self.act("toggle-pause");
-                }
-            });
+            let info = format!("RL-UI {} · {} · {}", self.d.str_at("version"), tx!("d.byZoxam"), tx!("d.serverPort", p = self.port()));
+            let text = ui.painter().layout_no_wrap(info, FontId::proportional(11.5), p.faint);
+            if ui.available_width() > text.size().x + 40.0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_space(20.0);
+                    ui.label(text);
+                });
+            }
         });
     }
 
@@ -429,50 +486,6 @@ impl App {
         }
     }
 
-    fn nav(&mut self, ui: &mut Ui) {
-        let p = pal();
-        ui.add_space(14.0);
-        for page in Page::ALL {
-            if page == Page::Diag {
-                ui.add_space(14.0);
-            }
-            let sel = self.page == page;
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
-            if ui.is_rect_visible(rect) {
-                let r = rect.shrink2(vec2(10.0, 1.0));
-                if sel {
-                    ui.painter().rect_filled(r, CornerRadius::same(10), p.raised);
-                    ui.painter().rect_filled(egui::Rect::from_min_size(pos2(r.left(), r.top() + 9.0), vec2(3.0, r.height() - 18.0)), 2, p.accent);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(r, CornerRadius::same(10), p.hover);
-                }
-                let color = if sel { p.text } else { p.muted };
-                ui.painter().text(pos2(r.left() + 18.0, r.center().y), Align2::LEFT_CENTER, page.label(), FontId::new(13.5, family(SEMI)), color);
-                if page == Page::Diag {
-                    let lvl = self.d.str_at("diag.level");
-                    if lvl == "warn" || lvl == "error" {
-                        let c = if lvl == "error" { p.loss } else { p.ot };
-                        ui.painter().circle_filled(pos2(r.right() - 16.0, r.center().y), 4.0, c);
-                    }
-                }
-            }
-            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                self.go(page);
-            }
-        }
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(RichText::new(tx!("d.serverPort", p = self.port())).size(11.5).color(p.faint));
-            });
-            ui.horizontal(|ui| {
-                ui.add_space(20.0);
-                ui.label(RichText::new(format!("RL-UI {} · {}", self.d.str_at("version"), tx!("d.byZoxam"))).size(11.5).color(p.faint));
-            });
-        });
-    }
-
     fn page_ui(&mut self, ui: &mut Ui) {
         match self.page {
             Page::Home => self.home(ui),
@@ -491,7 +504,7 @@ impl App {
         let Some(c) = &self.confirm else { return };
         let (title, body, ok, danger) = (c.title.clone(), c.body.clone(), c.ok.clone(), c.danger);
         let mut choice = None;
-        let modal = egui::Modal::new(Id::unique("rlui-confirm")).show(ctx, |ui| {
+        let modal = egui::Modal::new(Id::unique("rlui-confirm")).frame(widgets::modal_frame()).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.label(widgets::h3(&title));
             ui.add_space(4.0);
@@ -529,7 +542,7 @@ impl App {
         let p = pal();
         egui::Area::new(Id::unique("rlui-toasts")).anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -20.0)).interactable(false).show(ctx, |ui| {
             for t in &self.toasts {
-                Frame::new().fill(p.raised).stroke(Stroke::new(1.0, style::mix(p.line2, t.color, 0.6))).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
+                Frame::new().fill(p.panel).stroke(Stroke::new(1.0, style::mix(p.line2, t.color, 0.6))).corner_radius(CornerRadius::same(18)).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
                     ui.set_max_width(360.0);
                     ui.label(RichText::new(&t.text).size(13.0));
                 });
@@ -551,20 +564,23 @@ impl eframe::App for App {
         self.sync();
         self.sync_theme(&ctx);
         self.handle_drops(&ctx);
-        let p = pal();
-        Panel::top("rlui-top").exact_size(50.0).resizable(false).show_separator_line(false).frame(Frame::new().fill(p.rail)).show(ui, |ui| self.top_bar(ui));
-        Panel::left("rlui-nav").exact_size(212.0).resizable(false).show_separator_line(false).frame(Frame::new().fill(p.rail)).show(ui, |ui| self.nav(ui));
-        CentralPanel::default().frame(Frame::new().fill(p.desk)).show(ui, |ui| {
+        glass::backdrop(ui.painter(), ctx.content_rect());
+        Panel::top("rlui-top").exact_size(68.0).resizable(false).show_separator_line(false).frame(Frame::NONE).show(ui, |ui| self.top_bar(ui));
+        Panel::bottom("rlui-status").exact_size(36.0).resizable(false).show_separator_line(false).frame(Frame::NONE).show(ui, |ui| self.status_bar(ui));
+        CentralPanel::default().frame(Frame::NONE).show(ui, |ui| {
             ScrollArea::vertical().id_salt(self.page.id()).auto_shrink(false).show(ui, |ui| {
-                ui.add_space(24.0);
+                ui.add_space(14.0);
                 let w = ui.available_width();
-                let side = ((w - 1080.0) / 2.0).max(30.0);
+                let side = ((w - 1240.0) / 2.0).clamp(24.0, 120.0);
                 Frame::new().inner_margin(Margin::symmetric(side as i8, 0)).show(ui, |ui| {
                     ui.set_width((w - side * 2.0).max(300.0));
                     self.page_ui(ui);
                 });
-                ui.add_space(36.0);
+                ui.add_space(28.0);
             });
+            let (window, view) = (ctx.content_rect(), ui.max_rect());
+            glass::fade(ui.painter(), window, view.top(), 14.0, true);
+            glass::fade(ui.painter(), window, view.bottom(), 26.0, false);
         });
         self.confirm_ui(&ctx);
         self.toasts_ui(&ctx);
@@ -575,20 +591,32 @@ impl eframe::App for App {
     }
 }
 
-/// Logo : carré turquoise au coin coupé + « RL-UI ».
+/// Logo : le carré au coin coupé de RL-UI, en dégradé violet et citron, et « RL-UI ».
 fn brand(ui: &mut Ui) {
     let p = pal();
-    let (rect, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
-    ui.painter().add(egui::Shape::convex_polygon(widgets::cut_rect(rect, 6.0, 8.0), p.accent, Stroke::NONE));
-    ui.painter().text(rect.center() + vec2(0.0, 0.5), Align2::CENTER_CENTER, "RL", FontId::new(9.5, family(DISPLAY_BOLD)), p.on_accent);
-    ui.label(RichText::new("RL-UI").family(family(DISPLAY_BOLD)).size(15.0));
+    let (rect, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+    let pts = widgets::cut_rect(rect, 8.0, 10.0);
+    let mut mesh = egui::Mesh::default();
+    let (a, b) = (style::DARK.accent, style::DARK.win);
+    let color = |q: egui::Pos2| style::mix(a, b, (((q.x - rect.left()) + (rect.bottom() - q.y)) / (rect.width() * 2.0)).powf(2.4));
+    mesh.colored_vertex(rect.center(), color(rect.center()));
+    for q in &pts {
+        mesh.colored_vertex(*q, color(*q));
+    }
+    let n = pts.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    ui.painter().text(rect.center() + vec2(-0.5, 0.5), Align2::CENTER_CENTER, "RL", FontId::new(12.5, family(style::BOLD)), Color32::WHITE);
+    ui.label(RichText::new("RL-UI").family(family(DISPLAY_BOLD)).size(17.0).color(p.text));
 }
 
 /// En-tête de page : titre, sous-titre, actions à droite.
 fn page_head(ui: &mut Ui, title: &str, sub: &str, actions: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(widgets::h2(title));
             if !sub.is_empty() {
                 ui.label(widgets::muted(sub));

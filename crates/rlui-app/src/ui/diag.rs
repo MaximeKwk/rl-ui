@@ -2,7 +2,7 @@
 //! (avec « compter quand même »), le journal de l'application et le rapport à copier ou enregistrer.
 
 use super::home::two_cols;
-use super::style::{self, SEMI, family, pal};
+use super::style::{SEMI, family, pal};
 use super::text::{self, n};
 use super::widgets::{self as w, card, card_head, muted, small};
 use super::{App, Page, page_head};
@@ -176,7 +176,7 @@ impl App {
                     "rm" => p.faint,
                     _ => p.ot,
                 };
-                egui::Frame::new().fill(p.raised).stroke(Stroke::new(1.0, p.line)).corner_radius(CornerRadius::same(12)).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+                egui::Frame::new().fill(p.raised).stroke(Stroke::new(1.0, p.rim_low)).corner_radius(CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let r = ui.max_rect();
                     ui.painter().rect_filled(egui::Rect::from_min_size(r.min - vec2(14.0, 10.0), vec2(3.0, r.height() + 20.0)), 2, color);
@@ -327,7 +327,7 @@ fn level_icon(ui: &mut Ui, level: &str) {
         "bad" => p.loss,
         _ => p.faint,
     };
-    ui.painter().circle_filled(c, 11.0, style::mix(p.panel, color, 0.2));
+    ui.painter().circle_filled(c, 11.0, color.gamma_multiply(0.22));
     let s = Stroke::new(2.0, color);
     match level {
         "ok" => w::check(ui.painter(), c, 5.0, color),

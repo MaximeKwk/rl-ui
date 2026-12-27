@@ -127,7 +127,7 @@ impl App {
             let next = setup(self, idx);
             if let Some(s) = &mut self.shots {
                 s.ready = next;
-                s.wait = 4;
+                s.wait = 24; // le temps que les animations finissent
             }
             if next.is_none() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

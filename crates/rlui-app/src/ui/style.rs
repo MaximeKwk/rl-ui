@@ -1,15 +1,17 @@
-//! Identité visuelle de la v2 : couleurs du tableau de bord (clair / sombre), polices Onest et Unbounded,
-//! réglages des widgets egui.
+//! Identité visuelle de l'application : verre translucide (« liquid glass ») posé sur un fond lumineux vert citron
+//! et violet, police Onest, réglages des widgets egui. Toutes les couleurs sont ici ([`DARK`], [`LIGHT`]), les
+//! surfaces en verre dans `glass.rs`.
 
+use eframe::egui::epaint::Shadow;
 use eframe::egui::epaint::text::{FontTweak, VariationCoords};
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, TextStyle, Theme, Visuals, vec2};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Couleurs du thème (mêmes valeurs que `web/dashboard/style.css`).
+/// Couleurs du thème. `panel`, `line` et `line2` sont opaques (fenêtres, mélanges avec [`mix`]) ; `raised`, `raised2`
+/// et `well` sont translucides, pour laisser passer le verre et le fond.
 pub struct Pal {
     pub desk: Color32,
-    pub rail: Color32,
     pub panel: Color32,
     pub raised: Color32,
     pub raised2: Color32,
@@ -21,10 +23,8 @@ pub struct Pal {
     pub muted: Color32,
     pub faint: Color32,
     pub accent: Color32,
-    pub accent_hover: Color32,
     pub accent_text: Color32,
     pub accent_soft: Color32,
-    pub on_accent: Color32,
     pub violet: Color32,
     pub win: Color32,
     pub on_win: Color32,
@@ -36,73 +36,110 @@ pub struct Pal {
     pub chart1: Color32,
     pub chart2: Color32,
     pub hover: Color32,
+    /// Bouton principal et entrée active du menu : pastille blanche (sombre) ou noire (clair).
+    pub solid: Color32,
+    pub solid_hover: Color32,
+    pub on_solid: Color32,
+    /// Verre : remplissage en haut et en bas d'une surface, reflet et contour de son bord.
+    pub glass_top: Color32,
+    pub glass_bottom: Color32,
+    pub rim: Color32,
+    pub rim_low: Color32,
+    pub shadow: Color32,
+    /// Halos du fond : citron en haut à gauche, violet à droite et en bas.
+    pub glow_lime: Color32,
+    pub glow_violet: Color32,
 }
 
 const fn hex(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
+/// Blanc translucide (prémultiplié).
+const fn white(a: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(a, a, a, a)
+}
+
+/// Noir translucide.
+const fn black(a: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(0, 0, 0, a)
+}
+
 pub const DARK: Pal = Pal {
-    desk: hex(0x12181b),
-    rail: hex(0x0e1316),
-    panel: hex(0x1a2226),
-    raised: hex(0x243035),
-    raised2: hex(0x2c3a40),
-    well: hex(0x10171a),
-    stage: hex(0x0a0f11),
-    line: hex(0x2a353a),
-    line2: hex(0x3a474d),
-    text: hex(0xe8eeef),
-    muted: hex(0x97a6aa),
-    faint: hex(0x7e8f94),
-    accent: hex(0x2fd2c6),
-    accent_hover: hex(0x55ddd3),
-    accent_text: hex(0x4fddd2),
-    // rgba(47, 210, 198, 0.14), prémultiplié
-    accent_soft: Color32::from_rgba_premultiplied(7, 29, 28, 36),
-    on_accent: hex(0x06201e),
-    violet: hex(0xa996ff),
-    win: hex(0x8bd95a),
-    on_win: hex(0x0f2406),
-    loss: hex(0xf2685f),
-    on_loss: hex(0x2a0b09),
-    ot: hex(0xe8a33d),
-    blue: hex(0x5b9bff),
-    orange: hex(0xf08a3c),
-    chart1: hex(0x1aa89e),
-    chart2: hex(0x9480ee),
-    hover: Color32::from_rgba_premultiplied(13, 13, 13, 13),
+    desk: hex(0x08070d),
+    panel: hex(0x1a1822),
+    raised: white(16),
+    raised2: white(30),
+    well: black(92),
+    stage: hex(0x0a0910),
+    line: hex(0x312e3c),
+    line2: hex(0x4a4658),
+    text: hex(0xf6f5fa),
+    muted: hex(0xb3afc2),
+    faint: hex(0x9591a6),
+    accent: hex(0x7d4dff),
+    accent_text: hex(0xc3adff),
+    // rgba(125, 77, 255, 0.22), prémultiplié
+    accent_soft: Color32::from_rgba_premultiplied(28, 17, 56, 56),
+    violet: hex(0xb49aff),
+    win: hex(0xc6f24e),
+    on_win: hex(0x1a2300),
+    loss: hex(0xff6f7d),
+    on_loss: hex(0x33060b),
+    ot: hex(0xffb454),
+    blue: hex(0x6aa5ff),
+    orange: hex(0xff9a4d),
+    chart1: hex(0xc6f24e),
+    chart2: hex(0x8f66ff),
+    hover: white(13),
+    solid: hex(0xffffff),
+    solid_hover: hex(0xdfdbec),
+    on_solid: hex(0x131119),
+    glass_top: white(30),
+    glass_bottom: white(15),
+    rim: white(92),
+    rim_low: white(20),
+    shadow: black(70),
+    glow_lime: hex(0x6c8a1c),
+    glow_violet: hex(0x5a2ad0),
 };
 
 pub const LIGHT: Pal = Pal {
-    desk: hex(0xf2f6f6),
-    rail: hex(0xe7eeee),
-    panel: hex(0xffffff),
-    raised: hex(0xeef3f3),
-    raised2: hex(0xe1eaea),
-    well: hex(0xf1f5f5),
-    stage: hex(0x1b2428),
-    line: hex(0xd3dedf),
-    line2: hex(0xbccbcd),
-    text: hex(0x152023),
-    muted: hex(0x55666a),
-    faint: hex(0x64757a),
-    accent: hex(0x0b7f7a),
-    accent_hover: hex(0x0a6e6a),
-    accent_text: hex(0x0b6f6b),
-    accent_soft: hex(0xd6f0ee),
-    on_accent: hex(0xffffff),
-    violet: hex(0x6a4be8),
-    win: hex(0x357f18),
+    desk: hex(0xf4f2fa),
+    panel: hex(0xfdfcff),
+    raised: Color32::from_rgba_premultiplied(3, 2, 7, 14),
+    raised2: Color32::from_rgba_premultiplied(5, 4, 12, 26),
+    well: Color32::from_rgba_premultiplied(3, 2, 7, 16),
+    stage: hex(0x17151f),
+    line: hex(0xd9d5e6),
+    line2: hex(0xbfb9d2),
+    text: hex(0x17151f),
+    muted: hex(0x565168),
+    faint: hex(0x666079),
+    accent: hex(0x6a35e8),
+    accent_text: hex(0x5a26d4),
+    accent_soft: Color32::from_rgba_premultiplied(15, 7, 32, 36),
+    violet: hex(0x5a26d4),
+    win: hex(0x47700a),
     on_win: hex(0xffffff),
-    loss: hex(0xcf3a32),
+    loss: hex(0xc52f40),
     on_loss: hex(0xffffff),
-    ot: hex(0x9a5b00),
+    ot: hex(0x935300),
     blue: hex(0x2563d9),
-    orange: hex(0xb84f08),
-    chart1: hex(0x0a9189),
-    chart2: hex(0x6a4be8),
-    hover: Color32::from_rgba_premultiplied(1, 2, 2, 13),
+    orange: hex(0xb04a06),
+    chart1: hex(0x5f8f12),
+    chart2: hex(0x7a48f0),
+    hover: Color32::from_rgba_premultiplied(1, 1, 2, 12),
+    solid: hex(0x17151f),
+    solid_hover: hex(0x353044),
+    on_solid: hex(0xffffff),
+    glass_top: white(205),
+    glass_bottom: white(140),
+    rim: white(255),
+    rim_low: Color32::from_rgba_premultiplied(14, 11, 26, 38),
+    shadow: Color32::from_rgba_premultiplied(9, 6, 20, 30),
+    glow_lime: hex(0xdcf59a),
+    glow_violet: hex(0xc6b2ff),
 };
 
 static IS_DARK: AtomicBool = AtomicBool::new(true);
@@ -122,13 +159,13 @@ pub fn is_dark() -> bool {
 pub const SEMI: &str = "onest-600";
 /// Onest gras.
 pub const BOLD: &str = "onest-700";
-/// Unbounded (titres, chiffres).
-pub const DISPLAY: &str = "unbounded-600";
-pub const DISPLAY_BOLD: &str = "unbounded-700";
+/// Titres : Onest moyen, en grand.
+pub const DISPLAY: &str = "onest-500";
+/// Chiffres et valeurs mises en avant.
+pub const DISPLAY_BOLD: &str = "onest-600-num";
 
 static ONEST: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/onest-latin-wght-normal.ttf"));
 static ONEST_EXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/onest-latin-ext-wght-normal.ttf"));
-static UNBOUNDED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/unbounded-latin-wght-normal.ttf"));
 
 pub fn family(name: &str) -> FontFamily {
     FontFamily::Name(name.into())
@@ -138,12 +175,10 @@ pub fn family(name: &str) -> FontFamily {
 pub fn install_fonts(ctx: &egui::Context) {
     let mut f = FontDefinitions::default();
     let face = |bytes: &'static [u8], w: f32| Arc::new(FontData::from_static(bytes).tweak(FontTweak { coords: VariationCoords::new([(b"wght", w)]), ..FontTweak::default() }));
-    for (w, tag) in [(400.0, "400"), (600.0, "600"), (700.0, "700")] {
+    for (w, tag) in [(400.0, "400"), (500.0, "500"), (600.0, "600"), (700.0, "700")] {
         f.font_data.insert(format!("onest-{tag}"), face(ONEST, w));
         f.font_data.insert(format!("onest-ext-{tag}"), face(ONEST_EXT, w));
     }
-    f.font_data.insert("unb-600".into(), face(UNBOUNDED, 600.0));
-    f.font_data.insert("unb-700".into(), face(UNBOUNDED, 700.0));
     // secours : Segoe UI de Windows (flèches, coches, alphabets des pseudos), puis les polices d'egui (émojis)
     let mut fallback: Vec<String> = Vec::new();
     for (name, file) in [("segoe", "segoeui.ttf"), ("segoe-sym", "seguisym.ttf")] {
@@ -158,8 +193,8 @@ pub fn install_fonts(ctx: &egui::Context) {
     f.families.insert(FontFamily::Proportional, fam(&["onest-400", "onest-ext-400"]));
     f.families.insert(family(SEMI), fam(&["onest-600", "onest-ext-600"]));
     f.families.insert(family(BOLD), fam(&["onest-700", "onest-ext-700"]));
-    f.families.insert(family(DISPLAY), fam(&["unb-600", "onest-600", "onest-ext-600"]));
-    f.families.insert(family(DISPLAY_BOLD), fam(&["unb-700", "onest-700", "onest-ext-700"]));
+    f.families.insert(family(DISPLAY), fam(&["onest-500", "onest-ext-500"]));
+    f.families.insert(family(DISPLAY_BOLD), fam(&["onest-600", "onest-ext-600"]));
     ctx.set_fonts(f);
 }
 
@@ -174,29 +209,32 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
     v.override_text_color = Some(p.text);
     v.panel_fill = p.desk;
     v.window_fill = p.panel;
-    v.window_stroke = Stroke::new(1.0, p.line);
-    v.window_corner_radius = CornerRadius::same(14);
-    v.menu_corner_radius = CornerRadius::same(10);
+    v.window_stroke = Stroke::new(1.0, p.line2);
+    v.window_corner_radius = CornerRadius::same(22);
+    v.menu_corner_radius = CornerRadius::same(16);
+    v.window_shadow = Shadow { offset: [0, 14], blur: 40, spread: 0, color: p.shadow };
+    v.popup_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: p.shadow };
     v.extreme_bg_color = p.well;
     v.text_edit_bg_color = Some(p.well);
     v.faint_bg_color = p.raised;
     v.hyperlink_color = p.violet;
     v.warn_fg_color = p.ot;
     v.error_fg_color = p.loss;
-    v.selection.bg_fill = if dark { hex(0x1d4a47) } else { p.accent_soft };
+    v.selection.bg_fill = if dark { hex(0x4a2f96) } else { hex(0xd9cbff) };
     v.selection.stroke = Stroke::new(1.0, p.accent);
     v.indent_has_left_vline = false;
     let w = &mut v.widgets;
-    let r = CornerRadius::same(10);
+    // pastille : la hauteur des contrôles est de 30 points
+    let r = CornerRadius::same(15);
     w.noninteractive.bg_fill = p.panel;
     w.noninteractive.weak_bg_fill = p.panel;
     w.noninteractive.bg_stroke = Stroke::new(1.0, p.line);
     w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
     w.noninteractive.corner_radius = r;
-    for (st, bg) in [(&mut w.inactive, p.raised), (&mut w.hovered, p.raised2), (&mut w.active, p.well), (&mut w.open, p.raised2)] {
+    for (st, bg) in [(&mut w.inactive, p.raised), (&mut w.hovered, p.raised2), (&mut w.active, p.hover), (&mut w.open, p.raised2)] {
         st.bg_fill = bg;
         st.weak_bg_fill = bg;
-        st.bg_stroke = Stroke::new(1.0, p.line2);
+        st.bg_stroke = Stroke::new(1.0, p.rim_low);
         st.fg_stroke = Stroke::new(1.0, p.text);
         st.corner_radius = r;
         st.expansion = 0.0;
@@ -209,7 +247,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
         (TextStyle::Body, FontId::new(14.0, FontFamily::Proportional)),
         (TextStyle::Button, FontId::new(13.0, family(SEMI))),
-        (TextStyle::Heading, FontId::new(17.0, family(DISPLAY))),
+        (TextStyle::Heading, FontId::new(18.0, family(DISPLAY))),
         (TextStyle::Monospace, FontId::new(12.5, FontFamily::Monospace)),
     ]
     .into();

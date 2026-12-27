@@ -676,7 +676,7 @@ impl App {
         let Some((mut name, mut starter)) = self.ov.new_theme.clone() else { return };
         let mut close = false;
         let mut go = false;
-        let modal = egui::Modal::new(egui::Id::unique("rlui-new-theme")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("rlui-new-theme")).frame(w::modal_frame()).show(ctx, |ui| {
             ui.set_width(520.0);
             ui.label(w::h3(tx!("h.th.create")));
             ui.add_space(6.0);
@@ -687,8 +687,8 @@ impl App {
                 let p = pal();
                 egui::Frame::new()
                     .fill(if sel { p.accent_soft } else { p.raised })
-                    .stroke(Stroke::new(1.0, if sel { p.accent } else { p.line }))
-                    .corner_radius(CornerRadius::same(10))
+                    .stroke(Stroke::new(1.0, if sel { p.accent } else { p.rim_low }))
+                    .corner_radius(CornerRadius::same(14))
                     .inner_margin(egui::Margin::symmetric(12, 8))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -840,9 +840,9 @@ fn alert_button(ui: &mut Ui, ty: &str) -> egui::Response {
         _ => p.violet,
     };
     let b = egui::Button::new(RichText::new(tx!(&format!("type.{ty}"))).size(12.5).family(family(SEMI)).color(c))
-        .fill(style::mix(p.panel, c, if style::is_dark() { 0.12 } else { 0.08 }))
-        .stroke(Stroke::new(1.0, style::mix(p.line, c, 0.5)))
-        .corner_radius(CornerRadius::same(8));
+        .fill(c.gamma_multiply(if style::is_dark() { 0.14 } else { 0.10 }))
+        .stroke(Stroke::new(1.0, c.gamma_multiply(0.5)))
+        .corner_radius(CornerRadius::same(13));
     ui.add(b)
 }
 
@@ -861,8 +861,8 @@ fn theme_tile(ui: &mut Ui, t: &Value, on: bool) -> Option<&'static str> {
     let mut act = None;
     egui::Frame::new()
         .fill(if on { p.accent_soft } else { p.raised })
-        .stroke(Stroke::new(1.0, if on { p.accent } else { p.line }))
-        .corner_radius(CornerRadius::same(12))
+        .stroke(Stroke::new(1.0, if on { p.accent } else { p.rim_low }))
+        .corner_radius(CornerRadius::same(16))
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -923,7 +923,7 @@ fn theme_tile(ui: &mut Ui, t: &Value, on: bool) -> Option<&'static str> {
                 if w::button_small(ui, &tx!("d.export")).clicked() {
                     act = Some("export");
                 }
-                if !t.truthy_at("builtin") && ui.add(egui::Button::new(RichText::new(tx!("d.delete")).size(12.5).color(p.loss)).corner_radius(CornerRadius::same(8))).clicked() {
+                if !t.truthy_at("builtin") && ui.add(egui::Button::new(RichText::new(tx!("d.delete")).size(12.5).color(p.loss)).corner_radius(CornerRadius::same(13))).clicked() {
                     act = Some("del");
                 }
             });
