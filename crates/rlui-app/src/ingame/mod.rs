@@ -419,21 +419,23 @@ pub fn find_overlay_window() -> Option<isize> {
 fn place_window(hwnd: isize, rect: Zone, visible: bool) -> bool {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindow, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, HWND_TOPMOST, IsWindow, SWP_FRAMECHANGED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos,
     };
     let hwnd = HWND(hwnd as *mut _);
     unsafe {
         if !IsWindow(Some(hwnd)).as_bool() {
             return false;
         }
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let want = ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0) as isize;
-        if want != ex {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
+        let (style, ex) = (GetWindowLongPtrW(hwnd, GWL_STYLE), GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+        let (want_style, want_ex) = overlay_styles(style as u32, ex as u32);
+        if want_style != style as u32 {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, want_style as isize);
+        }
+        if want_ex != ex as u32 {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want_ex as isize);
         }
         let (x, y, w, h) = rect;
-        let flags = SWP_NOACTIVATE | if visible { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE };
+        let flags = SWP_NOACTIVATE | SWP_FRAMECHANGED | if visible { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE };
         let mut ok = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w.max(1), h.max(1), flags).is_ok();
         // arrivée sur un écran d'une autre échelle : winit redimensionne la fenêtre pendant l'appel, on la recale
         if visible && ok && outer_rect(hwnd.0 as isize) != Some(rect) {
@@ -441,6 +443,18 @@ fn place_window(hwnd: isize, rect: Zone, visible: bool) -> bool {
         }
         ok
     }
+}
+
+/// Styles de la fenêtre de l'overlay. winit garde le cadre et le menu système d'une fenêtre « sans décorations » et les
+/// recouvre avec son image ; ici l'image est transparente : le liseré et la croix de fermeture se verraient par-dessus
+/// le jeu.
+#[cfg(windows)]
+fn overlay_styles(style: u32, ex: u32) -> (u32, u32) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    };
+    let frame = WS_CAPTION.0 | WS_SYSMENU.0 | WS_THICKFRAME.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
+    ((style & !frame) | WS_POPUP.0, (ex & !WS_EX_WINDOWEDGE.0) | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0)
 }
 
 /// Rectangle de la fenêtre en pixels écran (sans bordure : c'est aussi sa zone de dessin).
@@ -561,6 +575,16 @@ mod tests {
         assert_eq!(window_rect((0, 0, 1920, 1080)), (0, 0, 1919, 1079));
         assert_eq!(window_rect((-2560, 40, 2560, 1440)), (-2560, 40, 2559, 1439));
         assert_eq!(window_rect((5, 5, 0, 0)), (5, 5, 1, 1));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn fenetre_sans_cadre_ni_croix() {
+        // styles posés par winit : CAPTION | BORDER | SYSMENU | CLIPSIBLINGS | VISIBLE, puis WINDOWEDGE | TOPMOST | LAYERED
+        let (style, ex) = overlay_styles(0x14C8_0000, 0x0008_0108);
+        assert_eq!(style, 0x9400_0000);
+        assert_eq!(ex, 0x0808_00A8);
+        assert_eq!(overlay_styles(style, ex), (style, ex));
     }
 
     #[test]
