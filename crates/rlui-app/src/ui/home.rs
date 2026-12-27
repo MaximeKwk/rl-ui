@@ -429,7 +429,7 @@ impl App {
         let in_obs = st["overlays"].as_object().is_some_and(|o| o.values().any(|v| v.as_u64().unwrap_or(0) > 0));
         let steps = [(tx!("d.stepApi"), !api_off && !no_cfg, false), (tx!("d.stepLog"), st.truthy_at("logFound"), false), (tx!("d.stepObs"), in_obs, true)];
         let todo: Vec<usize> = (0..3).filter(|i| !steps[*i].1).collect();
-        let hidden = self.ov.steps_hidden;
+        let hidden = self.s_bool("app.stepsHidden");
         if todo.is_empty() || (hidden && todo.iter().all(|i| steps[*i].2)) {
             return;
         }
@@ -496,7 +496,7 @@ impl App {
             self.go(Page::Overlays);
         }
         if hide {
-            self.ov.steps_hidden = true;
+            self.set("app.stepsHidden", Value::Bool(true));
         }
     }
 

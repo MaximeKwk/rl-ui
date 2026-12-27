@@ -23,8 +23,6 @@ pub enum Tab {
 #[derive(Default)]
 pub struct State {
     pub tab: Tab,
-    /// « Premiers pas » masqués (le temps de la session de l'application).
-    pub steps_hidden: bool,
     /// Tests d'alerte : déclencher aussi les actions OBS.
     test_obs: bool,
     /// Nouveau thème : (nom, point de départ) quand la fenêtre est ouverte.

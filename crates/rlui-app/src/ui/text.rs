@@ -150,13 +150,15 @@ pub fn dur(sec: f64) -> String {
     if m >= 60 { format!("{} h {:02}", m / 60, m % 60) } else { format!("{m} min") }
 }
 
-/// « à l'instant », « il y a 5 min », « il y a 2 h ».
+/// « à l'instant », « il y a 5 min », « il y a 2 h », puis la date au-delà d'un jour.
 pub fn ago(ts: i64) -> String {
     let s = ((now() - ts) as f64 / 1000.0).round() as i64;
     if s < 60 {
         t("d.now")
     } else if s < 3600 {
         tv("d.minAgo", &[("n", ((s as f64) / 60.0).round().to_string())])
+    } else if s >= 86_400 {
+        date(ts)
     } else {
         tv("d.hAgo", &[("n", ((s as f64) / 3600.0).round().to_string())])
     }

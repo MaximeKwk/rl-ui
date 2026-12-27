@@ -93,7 +93,7 @@ pub fn default_settings() -> Value {
             "ingame": "Ctrl+Alt+Shift+O"
         },
         // theme : system | light | dark ; ingameIntro : l'overlay en jeu a déjà été allumé une fois (voir migrate_defaults)
-        "app": { "minimizeToTray": true, "startWithWindows": false, "startMinimized": false, "trayHintShown": false, "autoUpdate": true, "onboarded": false, "theme": "system", "ingameIntro": false },
+        "app": { "minimizeToTray": true, "startWithWindows": false, "startMinimized": false, "trayHintShown": false, "autoUpdate": true, "onboarded": false, "stepsHidden": false, "theme": "system", "ingameIntro": false },
         "chat": {
             "enabled": true,
             "cooldown": 10,

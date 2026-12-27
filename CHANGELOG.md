@@ -13,6 +13,7 @@
 - **Rocket League settings**: turning the Stats API on never rewrites a game file RL-UI could not read first.
 - **MMR curve**: the peak and the lowest value are always the real ones, on long periods too.
 - **Updates**: an installer already downloaded is reused, old ones are removed, and a failed check is retried after 10 minutes instead of 4 hours.
+- **Home page**: hidden setup steps stay hidden after a restart, and a last match older than a day shows its date instead of a number of hours.
 - **Overlay server**: an OBS source that stops responding is disconnected instead of using more and more memory.
 - The Diagnostic page follows a language change right away, and no longer copies the whole match list on every redraw.
 

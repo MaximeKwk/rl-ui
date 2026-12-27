@@ -99,6 +99,7 @@
     const s = Math.round((Date.now() - ts) / 1000);
     if (s < 60) return t('d.now');
     if (s < 3600) return t('d.minAgo', { n: Math.round(s / 60) });
+    if (s >= 86400) return fmtDate(ts);
     return t('d.hAgo', { n: Math.round(s / 3600) });
   }
   const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
